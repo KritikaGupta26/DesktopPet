@@ -15,23 +15,19 @@ def resting_sheet(image, cloth, head, torso):
     bounds = image.getchannel('A').getbbox()
     hx = (hl+hr)/2
     ground = min(image.height-3, bounds[3]+2)
-    top = max(3, min(ht-15, bounds[1]-3))
+    top = max(3, ht-19)
     left = max(3, min(bounds[0]-4, hl-12))
     right = min(image.width-3, max(bounds[2]+4, tr+5))
     # The standing face opening cannot become an extra hole in a blanket.
     # Close internal transparent regions with a shaded fabric strip; the
     # actual resting face is restored once, after the drape is fitted.
     cloth=cloth.copy()
-    alpha=cloth.getchannel('A')
-    outside=alpha.point(lambda a:255 if a<128 else 0)
-    border=[(x,0) for x in range(cloth.width)]+[(x,cloth.height-1) for x in range(cloth.width)]
-    border += [(0,y) for y in range(cloth.height)]+[(cloth.width-1,y) for y in range(cloth.height)]
-    for point in border:
-        if outside.getpixel(point)==255:
-            ImageDraw.floodfill(outside,point,128)
-    holes=outside.point(lambda a:255 if a==255 else 0)
-    fabric=cloth.crop((round(cloth.width*.25),0,round(cloth.width*.35),cloth.height)).resize(cloth.size,Image.Resampling.BICUBIC)
-    cloth.paste(fabric,(0,0),holes)
+    cw,ch=cloth.size
+    blend=Image.new('L',cloth.size)
+    ImageDraw.Draw(blend).ellipse((cw*.38,ch*.10,cw*.62,ch*.32),fill=255)
+    blend=blend.filter(ImageFilter.GaussianBlur(6))
+    strip=cloth.crop((round(cw*.39),round(ch*.52),round(cw*.61),round(ch*.76)))
+    cloth.paste(strip.resize(cloth.size,Image.Resampling.BICUBIC),(0,0),blend)
     rows = [(0, top, hx-65, hx+65),
             (.20, top+(ground-top)*.25, hx-65, min(right,hx+65)),
             (.45, top+(ground-top)*.55, left, right),
@@ -129,7 +125,7 @@ def dress_ghost(image, cloth, geometry, key):
                                    0,1/scale,cy-(cy+shift_y)/scale),
                                   Image.Resampling.BICUBIC)
     layer=layer.crop((x0,y0,x0+image.width,y0+image.height))
-    if key.startswith(('pack_sleep_', 'pack_snore_sleep_')):
+    if key.startswith(('pack_sleep_', 'pack_snore_sleep_', 'pack_sploot_', 'pack_side_roll_', 'pack_wake_up_0', 'pack_wake_up_1')):
         layer=resting_sheet(image,cloth,head,torso)
     # The full original body must never be composited underneath the sheet:
     # that is what exposed the black arms, feet, and straight neck band in v35.

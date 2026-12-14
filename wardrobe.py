@@ -35,37 +35,188 @@ def front_surface(part, theme, name):
     return out
 
 
+# (brim centre x, inner seam y, width/head width, correction in degrees).
+# Measurements are on the visible front band, excluding pom-poms and tails.
+BRIMS = {
+    "christmas": ((.63,.53,.89,-9),(.63,.53,.78,-9)),
+    "winter":    ((.50,.60,.82,0),(.50,.60,.84,-2)),
+    "summer":    ((.57,.46,1.07,-4),(.57,.46,1.03,-5)),
+    "navratri":  ((.50,.59,.84,0),(.50,.59,.73,-3)),
+    "krishna":   ((.50,.69,.58,0),(.50,.69,.57,-14)),
+    "birthday":  ((.50,.93,.46,0),(.50,.93,.45,-7)),
+    "new_year":  ((.50,.77,.48,0),(.50,.77,.44,-8)),
+}
+
+# The centre of the chest does not track the direction of a turning face.
+# Positive angles tip the left ear down. Values follow the original pose order.
+TILTS = {
+    "grove": (7,7,14,21,7,5),
+    "pack_water_offer": (12,12,12,10,8,5,0,0),
+    "pack_alternate_offer": (5,10,12,12,12,7),
+    "pack_jump": (8,8,11,16,16,14,9,4),
+    "pack_wave": (6,-13,-26,-20),
+    "pack_petting": (6,24,-23,-7),
+    "pack_cursor_follow": (0,14,16,16),
+    "pack_cursor_avoid": (15,19,14,14),
+    "pack_bored_shuffle": (0,0,-8,-10,-12,-12),
+    "pack_drink_water": (5,13,13,15,10,2),
+    "pack_bamboo_hang": (27,23,22,26,29,18),
+    "pack_alternate_hoop": (0,13,-11,5,12,-9),
+    "pack_hula_hoop": (4,15,-12,7,12,-12,6,11),
+    "pack_dance": (6,15,22,3),
+    "pack_lazy_stretch": (-7,12,-42,3),
+    "pack_side_roll": (-14,50,-48,-34),
+    "pack_sploot": (-7,-6,11,11),
+    "pack_forward_roll": (5,8,0,-24,180,17,0,5),
+    "pack_sleep": (18,)*6,
+    "pack_wake_up": (32,27,7,3),
+    "pack_snore_sleep": (39,)*4,
+    "pack_mirror": (0,8,6,15,4,1,1,1),
+    "scene_peekaboo": (6,7,0,23,0,-20,8,0),
+}
+# Forehead contact x/y and projected skull width in the 180px fitted frame.
+# These poses expose a partial forehead or put the body above the head.
+CROWNS = {
+    "pack_sploot_0":(89,96,90), "pack_sploot_1":(88,111,91),
+    "pack_sploot_2":(72,118,88), "pack_sploot_3":(79,120,86),
+    "pack_side_roll_1":(56,98,84), "pack_side_roll_2":(123,101,85),
+    "pack_side_roll_3":(125,110,80), "pack_lazy_stretch_2":(137,60,85),
+    "pack_wake_up_0":(55,119,79), "pack_wake_up_1":(58,116,79),
+    "pack_forward_roll_2":(90,62,97), "pack_forward_roll_3":(128,102,78), "pack_forward_roll_4":(91,151,97),
+    "scene_peekaboo_3":(122,48,74), "scene_peekaboo_5":(222,48,74)
+}
+
+
+def profile_view(key):
+    return key.startswith(("pack_walk_", "pack_run_", "pack_bored_shuffle_")) and key not in (
+        "pack_bored_shuffle_0","pack_bored_shuffle_left_0")
+
+
 def headgear_geometry(head, torso, cap_size, theme, key):
-    """Fit a crown to the local head axis and rotate it with the whole pose."""
-    hl,ht,hr,hb = head
-    l,t,r,b = torso
-    cx,cy = (hl+hr)/2, (ht+hb)/2
-    tx,ty = (l+r)/2, (t+b)/2
-    # Ordinary head tilts are small. Large rotations are reserved for poses
-    # whose torso is sideways or above the head.
-    sideways = key.startswith(("pack_sleep_", "pack_snore_sleep_")) or key in ("pack_sploot_2", "pack_sploot_3", "pack_wake_up_0", "pack_wake_up_1")
-    inverted = key in ("pack_forward_roll_2", "pack_forward_roll_3", "pack_forward_roll_4", "pack_forward_roll_6", "pack_sploot_0", "pack_sploot_1")
-    angle = math.degrees(math.atan2(tx-cx, ty-cy)) if sideways or inverted else max(-16, min(16, math.degrees(math.atan2(tx-cx, max(1,ty-cy)))))
-    # These sleep drawings roll the torso onto its side while keeping the
-    # face almost upright. Using the body axis would put a hat on its cheek.
+    """Return the brim contact point and the local face rotation."""
+    hl,ht,hr,hb=head
+    width,depth=hr-hl,hb-ht
+    family,_,frame=key.replace("_left_","_").rpartition("_")
+    angles=TILTS.get(family,())
+    tilt=angles[int(frame)] if frame.isdigit() and int(frame)<len(angles) else 0
+    if "_left_" in key:
+        tilt=-tilt
+    x=(hl+hr)/2-math.sin(math.radians(tilt))*width*.32
+    y=ht+depth*(.20 if key.startswith("grove_") else .165)
+    if profile_view(key):
+        x=(hl+hr)/2 + (5 if "_left_" in key else -5)
+        y=ht+depth*.195
+    if key.startswith("pack_sleep_"):
+        x,y,width=66,111,78
     if key.startswith("pack_snore_sleep_"):
-        angle = -36
-    elif key.startswith("pack_sleep_") or key in ("pack_wake_up_0", "pack_wake_up_1"):
-        angle = -12
-    radians = math.radians(angle)
-    cross = abs(math.cos(radians))*(hr-hl)+abs(math.sin(radians))*(hb-ht)
-    depth = abs(math.cos(radians))*(hb-ht)+abs(math.sin(radians))*(hr-hl)
-    ratio = {"navratri": .82, "krishna": .60, "christmas": .82, "summer": 1.02, "winter": .88, "birthday": .46, "new_year": .46}.get(theme, .80)
-    width = max(12, round(cross*ratio))
-    height = max(10, round(width*cap_size[1]/cap_size[0]))
-    # Preserve source proportions, but keep tall crowns inside the pose canvas.
-    max_height = depth*(.85 if theme in ("birthday", "new_year") else .78)
-    if height > max_height:
-        width = max(12, round(width*max_height/height))
-        height = max(10, round(max_height))
-    # The lower rim fits the forehead, rather than floating above the head.
-    anchor = (cx-math.sin(radians)*depth*.20, cy-math.cos(radians)*depth*.20)
-    return width, height, angle, anchor
+        x,y,width=46,118,77
+    x,y,width=CROWNS.get(key,(x,y,width))
+    _,_,ratio,_=BRIMS[theme][int(profile_view(key))]
+    w=max(12,round(width*ratio))
+    h=max(10,round(w*cap_size[1]/cap_size[0]))
+    if theme in ("birthday","new_year","krishna"):
+        y-=1 if abs(tilt)<90 else -1
+    if profile_view(key):
+        x+=(-4 if "_left_" in key else 4)
+        if theme=="winter":
+            y+=3
+        if key.startswith("pack_bored_shuffle_"):
+            x+=(-3 if "_left_" in key else 3)
+    return w,h,tilt,(x,y)
+
+
+def knit_cap(cap):
+    """Map the continuous front knit panel over the crown behind the ears.
+
+    The old profile texture has an ear opening on the opposite side. In
+    both views use the original middle panel, with the real ear above it.
+    """
+    result=Image.new("RGBA",cap.size)
+    # The supplied pom is truncated at the top. Sample a round section
+    # of its fleece and tuck its lower edge behind the band.
+    pom=cap.crop((97,0,185,36)).resize((77,76),Image.Resampling.LANCZOS)
+    circle=Image.new("L",pom.size)
+    ImageDraw.Draw(circle).ellipse((0,0,76,75),fill=255)
+    pom.putalpha(circle)
+    result.alpha_composite(pom,(102,0))
+    pixels=cap.load()
+    target=result.load()
+    for x in range(cap.width):
+        u=(x-140)/140
+        edge=math.sqrt(max(0,1-u*u))
+        top=round(172-122*edge)
+        bottom=round(181-41*edge)
+        # Resample the fitted knitted fabric between its curved seams.
+        xx=round(140+80*u)
+        start=round(40+34*u*u)
+        end=round(139+25*u*u)
+        for y in range(top,bottom):
+            yy=round(start+(end-start)*(y-top)/(bottom-top))
+            target[x,y]=pixels[xx,yy]
+    return result
+
+
+def hat_layer(image,cap,head,torso,theme,key):
+    """Resample around the inner brim. Keep it seated even at screen edges."""
+    profile=profile_view(key)
+    w,h,tilt,(x,y)=headgear_geometry(head,torso,cap.size,theme,key)
+    u,v,_,offset=BRIMS[theme][int(profile)]
+    left="_left_" in key
+    if left:
+        u=1-u
+        offset=-offset
+        cap=ImageOps.mirror(cap)
+    radians=math.radians(tilt+offset)
+    c,s=math.cos(radians),math.sin(radians)
+    # Compress the crown into the free space above the forehead rather
+    # than pushing its brim down across the eyes.
+    if abs(c)>.65:
+        avail=(y-3 if c>0 else image.height-y-3)
+        room=max(8,avail-abs(s)*w*.16)
+        if room<v*h*abs(c):
+            scale=room/(v*h*abs(c))
+            if theme in ("birthday","new_year","krishna"):
+                w*=max(.70,scale)
+            h*=max(.49,scale)
+    sx,sy=cap.width/w,cap.height/h
+    # Inverse affine lookup from canvas coordinates into the original texture.
+    coeff=(c*sx,-s*sx,u*cap.width+(-x*c+y*s)*sx,
+           s*sy,c*sy,v*cap.height+(-x*s-y*c)*sy)
+    layer=cap.transform(image.size,Image.Transform.AFFINE,coeff,Image.Resampling.BICUBIC)
+    box=layer.getchannel("A").point(lambda a:255 if a>=128 else 0).getbbox()
+    if box:
+        dx=max(2-box[0],min(0,image.width-2-box[2]))
+        dy=max(2-box[1],min(0,image.height-2-box[3]))
+        if dx or dy:
+            shifted=Image.new("RGBA",image.size)
+            shifted.paste(layer,(dx,dy))
+            layer=shifted
+    if key.startswith("grove_") and theme=="christmas":
+        # Tuck the last few pixels of the rim behind the right brow.
+        alpha=layer.getchannel("A")
+        ImageDraw.Draw(alpha).rectangle((round(x)+12,60,180,180),fill=0)
+        layer.putalpha(alpha)
+    if profile and theme=="christmas":
+        # The return edge is inside the hat, behind the near brow.
+        alpha=layer.getchannel("A")
+        draw=ImageDraw.Draw(alpha)
+        d=-1 if left else 1
+        draw.polygon([(x+d*15,y+1),(x+d*50,y+6),(x+d*50,y+40),(x+d*15,y+40)],fill=0)
+        layer.putalpha(alpha)
+    if profile and theme in ("winter","summer","navratri"):
+        # Put the actual near ear in front of the hat, never a synthetic hole.
+        hl,ht,hr,hb=head
+        ear=Image.new("L",image.size)
+        center=hr-.20*(hr-hl) if left else hl+.20*(hr-hl)
+        ImageDraw.Draw(ear).ellipse((center-23,ht-14,center+21,ht+34),fill=255)
+        dark=image.convert("L").point(lambda l:255 if l<118 else 0)
+        mask=ImageChops.multiply(ear,ImageChops.multiply(dark,image.getchannel("A")))
+        # Remove the hidden back rim on the far side of the near ear.
+        if theme in ("summer","navratri"):
+            rear=(center,0,image.width,image.height) if left else (0,0,center,image.height)
+            ImageDraw.Draw(mask).rectangle(rear,fill=255)
+        layer.putalpha(ImageChops.subtract(layer.getchannel("A"),mask))
+    return layer
 
 
 def fur_components(image):
@@ -168,6 +319,56 @@ def landmarks(image, key):
     return head,torso,profile,key.startswith(("pack_walk_left", "pack_run_left", "pack_bored_shuffle_left"))
 
 
+# The neck seam and direction of the chest in bent poses. Project the
+# collar into this local frame, leaving the face in the foreground.
+NECKS = {
+    # x, y, angle, visible width, visible torso length
+    "pack_sploot_0": (123,103,132,48,29),
+    "pack_sploot_1": (120,113,128,47,25),
+    "pack_sploot_2": (120,131,111,39,24),
+    "pack_sploot_3": (123,133,111,39,24),
+    "pack_side_roll_1": (91,131,61,46,43),
+    "pack_side_roll_2": (89,122,-67,53,44),
+    "pack_side_roll_3": (90,120,-74,52,38),
+    "pack_lazy_stretch_2": (95,111,-44,65,50),
+    "pack_forward_roll_2": (90,72,180,64,25),
+    "pack_forward_roll_3": (96,100,-135,52,41),
+    "pack_forward_roll_4": (90,91,180,62,35),
+    "pack_forward_roll_5": (93,120,31,41,37),
+    "pack_forward_roll_6": (90,123,0,35,30),
+    "fetch_chase":(62,103,-78,41,29),
+    "bored_7":(79,130,0,43,16),
+}
+for side in ("left","right"):
+    for frame in range(1,5):
+        NECKS[f"run_{side}_{frame}"]=(100 if side=="left" else 80,
+                                            111 if frame<3 else 124,
+                                            90 if side=="left" else -90,50,42)
+
+
+def wrapped_garment(image, cloth, key, scarf):
+    x,y,angle,width,length=NECKS[key]
+    if scarf:
+        length=min(length,18)
+    else:
+        # Wrap the textile past the torso silhouette. The foreground paws
+        # and face are restored by the depth masks during compositing.
+        width=round(width*1.60)
+        length=round(length*1.38)
+        if key.startswith("pack_sploot_"):
+            width,length=54,22
+        if key=="pack_side_roll_3":
+            length=27
+    radians=math.radians(angle)
+    mid_x=x+math.sin(radians)*length/2
+    mid_y=y+math.cos(radians)*length/2
+    patch=cloth.resize((width,length),Image.Resampling.LANCZOS).rotate(
+        angle,Image.Resampling.BICUBIC,expand=True)
+    layer=Image.new("RGBA",image.size)
+    layer.alpha_composite(patch,(round(mid_x-patch.width/2),round(mid_y-patch.height/2)))
+    return layer
+
+
 class Wardrobe:
     def __init__(self, assets):
         self.assets=assets
@@ -181,6 +382,8 @@ class Wardrobe:
         if cache_key not in self.parts:
             path=self.assets/f"wardrobe_{theme}_{name}.png"
             self.parts[cache_key]=front_surface(Image.open(path).convert("RGBA"), theme, name) if path.exists() else None
+            if cache_key==("winter","head_front"):
+                self.parts[cache_key]=knit_cap(self.parts[cache_key])
         return self.parts[cache_key]
 
     def dress(self, image, theme, key):
@@ -192,6 +395,31 @@ class Wardrobe:
         if geometry is None:
             return image
         head,torso,profile,left=geometry
+        # Measured after sequence scaling. The original boxes included
+        # glass highlights or used the body in place of the face.
+        if image.size==(180,180):
+            corrected={
+                "pack_drink_water_4":(43,17,138,104),
+                "pack_forward_roll_1":(40,36,137,119),
+                "pack_forward_roll_2":(33,47,145,152),
+                "pack_forward_roll_6":(44,45,149,123),
+                "pack_side_roll_2":(73,77,158,150),
+                "pack_sploot_0":(37,81,138,157),
+                "pack_sploot_1":(37,98,142,168),
+                "pack_sploot_2":(32,105,128,161),
+                "pack_sploot_3":(36,106,132,161),
+            }
+            if key=="offer_6":
+                head=(43,13,134,84)
+            if key.startswith(("run_right_","run_left_")):
+                center=56 if "left" in key else 124
+                head=(center-42,head[1],center+42,head[3]-10)
+            head=corrected.get(key,head)
+            if key in ("feed_0","action_bamboo","offer_6","fetch_look","pack_shadow_look_0"):
+                torso=(64,head[3]+6,117,151 if key!="pack_shadow_look_0" else 159)
+            if key.startswith("pack_sleep_"):
+                head=(41,98,120,167)
+            geometry=head,torso,profile,left
         if theme == "spooky":
             out=dress_ghost(image, self.part(theme, "full_profile" if profile else "full_front"), geometry, key)
             if key in self.prop_masks:
@@ -207,18 +435,17 @@ class Wardrobe:
         if cloth is None:
             raise ValueError(f"Missing persistent outfit: {theme}/{name}")
         scarf=theme in ("autumn","thanksgiving","christmas","valentine","birthday","shiva","spring","summer","winter")
-        inverted=key in ("pack_forward_roll_2","pack_forward_roll_3","pack_forward_roll_4","pack_forward_roll_6","pack_sploot_0","pack_sploot_1")
-        if lying and scarf:
-            # A scarf wraps the neck next to the resting cheek; it must not
-            # turn into a stretched rectangular patch across the back.
-            width=max(12,round((hr-hl)*.22))
-            height=max(18,round((hb-ht)*.52))
-            box=(hr-12,ht+round((hb-ht)*.35),hr-12+width,
-                 ht+round((hb-ht)*.35)+height)
-            cloth=cloth.rotate(78,expand=True)
-        elif lying or inverted:
-            cloth=cloth.rotate(90 if lying else 180,expand=True)
-            box=(l-3,t-3,r+4,b+4)
+        tucked=key in NECKS
+        if lying and not tucked:
+            # Only the near edge of the collar shows behind the cheek.
+            cloth=cloth.rotate(68,Image.Resampling.BICUBIC,expand=True)
+            box=(hr-16,ht+12,hr+10,hb-3)
+        elif tucked:
+            overlay=wrapped_garment(image,cloth,key,scarf)
+        elif scarf and profile:
+            width=round((hr-hl)*.67)
+            center=(hl+hr)//2 + (6 if left else -6)
+            box=(center-width//2,hb-6,center+width//2,hb+18)
         elif scarf:
             width=max(15,int((hr-hl)*.75))
             height=max(12,int((hb-ht)*.34))
@@ -226,18 +453,19 @@ class Wardrobe:
         else:
             expand=max(3,int((r-l)*.14))
             box=(l-expand,max(ht+int((hb-ht)*.75),t-10),r+expand,b+4)
-        garment=cloth.resize((max(1,box[2]-box[0]),max(1,box[3]-box[1])),Image.Resampling.LANCZOS)
-        if left:
-            garment=ImageOps.mirror(garment)
-        overlay=Image.new("RGBA",image.size)
-        overlay.alpha_composite(garment,(box[0],box[1]))
+        if not tucked:
+            garment=cloth.resize((max(1,box[2]-box[0]),max(1,box[3]-box[1])),Image.Resampling.LANCZOS)
+            if left:
+                garment=ImageOps.mirror(garment)
+            overlay=Image.new("RGBA",image.size)
+            overlay.alpha_composite(garment,(box[0],box[1]))
         mask=image.getchannel("A")
         # Keep dark foreground limbs, glasses, bamboo, and the peekaboo pillar.
         protect=Image.new("L",image.size)
         protected=[]
         props=[]
         for red,green,blue,alpha in image.getdata():
-            dark=max(red,green,blue)<120 and not (lying or inverted)
+            dark=max(red,green,blue)<120 and not (lying or tucked and scarf)
             blue_prop=blue>red*1.10 and blue>green*.95
             bamboo=green>red*1.10 and green>blue*1.10
             saturated=max(red,green,blue)>=160 and max(red,green,blue)-min(red,green,blue)>90 and min(red,green,blue)<130
@@ -256,7 +484,7 @@ class Wardrobe:
             feet.ellipse((hl-17,ground-34,l+8,ground+2),fill=255)
             feet.ellipse((r-8,ground-34,hr+17,ground+2),fill=255)
         glass=None
-        if key.startswith(("pack_water_offer_", "pack_alternate_offer_", "pack_drink_water_")):
+        if key.startswith(("pack_water_offer_", "pack_alternate_offer_", "pack_drink_water_", "offer_")):
             # Locate water in the fitted image. Old pixel coordinates become
             # wrong as soon as the whole sequence is scaled or repositioned.
             water=Image.new("L",image.size)
@@ -267,11 +495,19 @@ class Wardrobe:
                 gl,gt,gr,gb=bounds
                 glass=(max(0,gl-4),max(0,gt-12),min(image.width-1,gr+4),min(image.height-1,gb+3))
                 ImageDraw.Draw(protect).rectangle(glass,fill=255)
-        if not lying and not inverted:
+        if not lying and not tucked:
             # The central collar sits over the dark shoulder band; preserve
             # crossed foreground paws elsewhere.
             collar=ImageDraw.Draw(protect)
             collar.rectangle((l+3,max(0,hb-3),r-3,min(image.height-1,hb+3)), fill=0)
+        if scarf and not lying and not tucked and not profile:
+            # Wrap the visible neck in one continuous band across black fur.
+            # The lower edge still tucks behind paws, drinks and props.
+            ImageDraw.Draw(protect).rectangle((hl,hb-5,hr,hb+9),fill=0)
+        if profile and scarf:
+            # The continuous scarf lies across the dark shoulder fur. Legs
+            # and paws stay in front below the collar.
+            ImageDraw.Draw(protect).rectangle((0,hb-6,image.width,hb+14),fill=0)
         if key.startswith("grove_"):
             # The dark band at the neck belongs underneath the scarf. Only
             # the waving paw crosses it in these six standing drawings.
@@ -283,42 +519,27 @@ class Wardrobe:
         protect=ImageChops.lighter(protect,prop_mask)
         if key in self.prop_masks:
             protect=ImageChops.lighter(protect,self.prop_masks[key])
+        if key in ("pack_sploot_0","pack_sploot_1"):
+            ImageDraw.Draw(protect).ellipse((77,38 if key.endswith("_0") else 58,113,78 if key.endswith("_0") else 96),fill=255)
+        if key=="bored_7":
+            ImageDraw.Draw(protect).rectangle((0,139,180,180),fill=255)
         if glass:
             ImageDraw.Draw(protect).rectangle(glass,fill=255)
         mask=ImageChops.subtract(mask,protect)
         face_mask=Image.new("L",image.size)
         ImageDraw.Draw(face_mask).ellipse((hl,ht,hr,hb-3),fill=255)
+        if key in ("pack_forward_roll_2","pack_forward_roll_3"):
+            # The back of the neck is visible between (or behind) the ears.
+            face_mask=Image.new("L",image.size)
+            bounds=(32,68,147,154) if key.endswith("_2") else (94,92,171,173)
+            ImageDraw.Draw(face_mask).ellipse(bounds,fill=255)
         mask=ImageChops.subtract(mask,face_mask)
         overlay.putalpha(ImageChops.multiply(overlay.getchannel("A"),mask))
         out=Image.alpha_composite(out,overlay)
-        cap=self.part(theme,"head_profile" if profile else "head_front")
-        if key in ("scene_peekaboo_2","scene_peekaboo_4"):
-            cap=None
-        if cap is not None:
-            cap_width, cap_height, angle, anchor = headgear_geometry(head, torso, cap.size, theme, key)
-            cap = cap.resize((cap_width, cap_height), Image.Resampling.LANCZOS)
-            if left:
-                cap = ImageOps.mirror(cap)
-            # Rotate around the fitted lower rim, not the unrotated image centre.
-            local = Image.new("RGBA", (cap_width*3, cap_height*3))
-            local.alpha_composite(cap, (cap_width, round(cap_height*.5)))
-            local = local.rotate(angle, resample=Image.Resampling.BICUBIC, expand=False)
-            cap_layer = Image.new("RGBA", image.size)
-            px = round(anchor[0]-local.width/2)
-            py = round(anchor[1]-local.height/2)
-            # In the default 180px canvas some jumping/gait crowns reach the
-            # top edge. Keep the entire crown visible, never slice its crest.
-            bounds = local.getchannel("A").getbbox()
-            if bounds:
-                px = max(2-bounds[0], min(px, image.width-2-bounds[2]))
-                py = max(2-bounds[1], min(py, image.height-2-bounds[3]))
-            cap_layer.alpha_composite(local, (px,py))
-            # The forehead/eyes remain unobstructed underneath hollow hats.
-            face = Image.new("L", image.size)
-            ImageDraw.Draw(face).ellipse((hl+int((hr-hl)*.08), ht+int((hb-ht)*.33), hr-int((hr-hl)*.08), hb-2), fill=255)
-            if not inverted:
-                cap_layer.putalpha(ImageChops.subtract(cap_layer.getchannel("A"),face))
-            out = Image.alpha_composite(out,cap_layer)
+        cap=self.part(theme,"head_front")
+        if cap is not None and key not in ("scene_peekaboo_2","scene_peekaboo_4"):
+            layer=hat_layer(image,cap,head,torso,theme,key)
+            out=Image.alpha_composite(out,layer)
         if key in self.prop_masks:
             out.paste(image,(0,0),ImageChops.multiply(self.prop_masks[key].point(lambda a:255 if a>=128 else 0),image.getchannel('A')))
         out.putalpha(out.getchannel("A").point(lambda a:255 if a>=128 else 0))

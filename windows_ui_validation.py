@@ -774,6 +774,24 @@ def run_validation(pet_type, output_path: Path) -> None:
             snapshot("sample_week",app.history_window)
             app._hide_studio()
             clear_action()
+            from wardrobe import BRIMS
+            # Render the same fitted, compressed frames loaded by the installed
+            # application on a plain background so gaps remain easy to see.
+            for theme in (*BRIMS, "spooky"):
+                contact=Image.new("RGB",(6*180,3*180),"#F6F8F4")
+                bases=list(app.grove.faces)
+                sprites=[app.grove.dressed(app,i,theme) for i in range(6)]
+                for family in ("walk","walk_left","run","run_left"):
+                    for i in (0,3,6):
+                        key=f"pack_{family}_{i}"
+                        bases.append(app.image_pil[key])
+                        sprites.append(app.wardrobe.dress(app.image_pil[key],theme,key))
+                for i,frame in enumerate(sprites):
+                    contact.paste(frame,(i%6*180,i//6*180),frame)
+                    check(f"Fitted accessory visible {theme} pose {i}",frame.crop((0,0,180,65)).tobytes()!=bases[i].crop((0,0,180,65)).tobytes())
+                filename="fit_"+theme+".png"
+                contact.save(output_path/filename)
+                report["screenshots"].append(filename)
             report["passed"] = True
             app.close()
             app = None

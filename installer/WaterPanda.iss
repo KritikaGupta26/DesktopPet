@@ -1,5 +1,5 @@
 #define MyAppName "Water Panda"
-#define MyAppVersion "40.0.0"
+#define MyAppVersion "41.0.0"
 #define MyAppPublisher "Kritika Gupta"
 #define MyAppExeName "WaterPanda.exe"
 

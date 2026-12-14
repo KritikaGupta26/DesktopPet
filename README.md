@@ -1,10 +1,18 @@
+# Water Panda v41 for Windows
+
+Seasonal hats follow the brim and face angle in each pose. The winter hat uses a continuous knit panel behind the visible ear. Scarves stay together over the shoulders. During rolls and stretches, the neck seam rotates with the torso and partially disappears behind the head. The ghost costume uses a separate hood and blanket.
+
+Close Water Panda before installing. Setup retains your local data folder. The Windows workflow now installs the build and runs the UI checks on the installed copy with a temporary database.
+
+## Previous version
+
 # Water Panda v40 for Windows
 
 The home screen pairs today's water log with a bamboo landscape. Select a portion to log water, or open Activities and choose Sip together to play a scene without adding a record. Open Seasons to preview the current outfit. The new lemon-water scene has a dedicated mint scarf. Standing, blinking, tilting and waving use the current wardrobe. Walks, existing performances and seasonal scenes keep their earlier art.
 
 The Windows bundle uses full-size WebP textures for animations. Source artwork stays in assets. The installer uses the existing per-user installation location and retains settings and water history. Close the previous app before running setup.
 
-Run the regression suite with `python -m unittest discover -s tests -v`. The Windows workflow packages the app, exercises the executable in an isolated data directory and captures the UI before building the installer.
+Run the regression suite with `python -m unittest discover -s tests -v`. The Windows workflow packages the app, exercises the executable in an isolated data directory and captures screenshots.
 
 ## Earlier versions
 

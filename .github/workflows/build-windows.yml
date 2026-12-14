@@ -3,7 +3,7 @@ name: Build Windows installer
 on:
   workflow_dispatch:
   push:
-    branches: [main, "codex/v37-organic-night-wardrobe", "codex/v38-appearance-review", "codex/v39-visual-upgrade", "codex/v40-bamboo-grove"]
+    branches: [main, "codex/v37-organic-night-wardrobe", "codex/v38-appearance-review", "codex/v39-visual-upgrade", "codex/v40-bamboo-grove", "codex/v41-outfit-fit"]
     tags: ["v*"]
 
 permissions:

@@ -182,7 +182,11 @@ class Organic37Tests(unittest.TestCase):
         size=(300,250)
         upright=headgear_geometry((51,50,139,123),(74,127,121,160),size,"navratri","pack_happy_idle_0")
         lying=headgear_geometry((44,107,135,162),(121,120,158,153),size,"navratri","pack_sleep_0")
-        inverted=headgear_geometry((44,83,138,156),(61,58,120,87),size,"navratri","pack_forward_roll_2")
+        # Frame 2 is tucked with both ears above the eyes. Only frame 4
+        # has the eyes and crown below the mouth.
+        tucked=headgear_geometry((44,83,138,156),(61,58,120,87),size,"navratri","pack_forward_roll_2")
+        self.assertLess(abs(tucked[2]),20)
+        inverted=headgear_geometry((47,93,137,165),(60,47,127,99),size,"navratri","pack_forward_roll_4")
         self.assertLess(abs(upright[2]),20)
         self.assertLess(abs(lying[2]),20)
         self.assertGreater(abs(inverted[2]),150)

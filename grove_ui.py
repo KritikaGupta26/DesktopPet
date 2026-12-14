@@ -44,7 +44,10 @@ def build_brand(pet,rail):
     portrait = pet.grove.sips[0].crop((25,16,155,108))
     badge=Image.new('RGBA',(108,108))
     ImageDraw.Draw(badge).ellipse((0,0,107,107),fill='#D2EDDA')
-    badge.alpha_composite(portrait,( -11,11))
+    badge.alpha_composite(portrait,(-11,14))
+    mask=Image.new("L",badge.size)
+    ImageDraw.Draw(mask).ellipse((0,0,107,107),fill=255)
+    badge.putalpha(mask)
     pet.brand=ImageTk.PhotoImage(badge.resize((43,43),Image.Resampling.LANCZOS))
     tk.Label(rail, image=pet.brand, compound='left',text='  Water Panda',fg='#FFFFFF',bg=C['rail'],
              font=('Segoe UI',-18,'bold')).pack(anchor='w',padx=12,pady=(22,22))

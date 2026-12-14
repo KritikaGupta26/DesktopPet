@@ -739,6 +739,41 @@ def run_validation(pet_type, output_path: Path) -> None:
             stored=json.loads(app.settings_path.read_text())
             check("Festival and birthday settings persist", stored["theme_mode"]=="Auto" and stored["birthday"]=="10-09")
             check("Settings persist in isolated data", app.settings_path.exists())
+            clear_action()
+            app.show_history()
+            app.studio_notebook.select(0)
+            app.home_pages[0].canvas.yview_moveto(0)
+            app.root.update()
+            check("Empty history renders first sip guidance", app.empty_label.winfo_ismapped() and app._today_total()==0)
+            snapshot("empty_home",app.history_window)
+            with closing(sqlite3.connect(app.database_path)) as db, db:
+                for i,ml in enumerate((1550,1800,1300,2000,1100,1850),1):
+                    stamp=(datetime.now()-timedelta(days=7-i)).replace(hour=12,minute=0)
+                    db.execute("INSERT INTO water_entries (recorded_at,millilitres) VALUES (?,?)",(stamp.isoformat(),ml))
+                for i in (4,3,2,1):
+                    stamp=datetime.now()-timedelta(minutes=i*15)
+                    if stamp.date()==datetime.now().date():
+                        db.execute("INSERT INTO water_entries (recorded_at,millilitres) VALUES (?,?)",(stamp.isoformat(),250))
+            app._refresh_history()
+            for button,amount in zip(app.sip_buttons,(100,200,300)):
+                before=app._today_total()
+                count=len(app.sip_log.get_children())
+                button.invoke()
+                app.root.update()
+                check(f"Home +{amount} adds exactly one entry",app._today_total()==before+amount and
+                      len(app.sip_log.get_children())==count+1 and app.today_total_cache==before+amount)
+            check("Home shows just the latest three entries",len(app.entry_tree.get_children())==3)
+            check("Empty history guidance clears after logging",not app.empty_label.winfo_ismapped())
+            for i,t in enumerate((.1,.62,1.2,2.35)):
+                app.companion_card.start=time.monotonic()-t
+                app.companion_card.redraw()
+                snapshot(f"quick_log_{i}",app.history_window)
+            app.companion_card.expires=0
+            app.companion_card.start=None
+            app.companion_card.redraw()
+            snapshot("sample_week",app.history_window)
+            app._hide_studio()
+            clear_action()
             report["passed"] = True
             app.close()
             app = None

@@ -44,11 +44,23 @@ jobs:
           if (-not (Test-Path "dist\WaterPanda\WaterPanda.exe")) { throw "WaterPanda.exe was not created" }
           if (-not (Test-Path "dist\WaterPanda\assets\panda.ico")) { throw "Panda icon was not bundled" }
 
-      - name: Exercise packaged Windows UI
+      - name: Build installer
+        shell: pwsh
+        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer\WaterPanda.iss"'
+
+      - name: Install and check the Windows setup
+        shell: pwsh
+        run: |
+          $setup = Start-Process -FilePath "installer\output\Water_Panda_Setup.exe" -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -PassThru -Wait
+          if ($setup.ExitCode -ne 0) { throw "Installation failed with code $($setup.ExitCode)" }
+          $installed = Join-Path $env:LOCALAPPDATA "WaterPuppy\WaterPanda.exe"
+          if ((Get-FileHash $installed).Hash -ne (Get-FileHash "dist\WaterPanda\WaterPanda.exe").Hash) { throw "Installed binary mismatch" }
+
+      - name: Exercise installed Windows UI
         shell: pwsh
         run: |
           $outputPath = Join-Path $PWD "windows-ui-evidence"
-          $process = Start-Process -FilePath "dist\WaterPanda\WaterPanda.exe" -ArgumentList "--verify-ui", $outputPath -PassThru
+          $process = Start-Process -FilePath "$env:LOCALAPPDATA\WaterPuppy\WaterPanda.exe" -ArgumentList "--verify-ui", $outputPath -PassThru
           if (-not $process.WaitForExit(300000)) {
             Stop-Process -Id $process.Id -Force
             throw "Packaged Windows UI validation timed out after 300 seconds"
@@ -63,10 +75,6 @@ jobs:
           name: Water-Panda-Windows-UI-Evidence
           path: windows-ui-evidence/
           if-no-files-found: warn
-
-      - name: Build installer
-        shell: pwsh
-        run: '& "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "installer\WaterPanda.iss"'
 
       - name: Upload installer artifact
         uses: actions/upload-artifact@v4

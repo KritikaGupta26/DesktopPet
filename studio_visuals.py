@@ -74,7 +74,12 @@ def soft_controls(style):
         if knob is not None:
             x = (w-h)*4 if knob else 0
             d.ellipse((x+11,11,x+h*4-12,h*4-12),'white')
-        photo=ImageTk.PhotoImage(im.resize((w,h),Image.Resampling.LANCZOS))
+        art=im.resize((w,h),Image.Resampling.LANCZOS)
+        if knob is not None:
+            padded=Image.new("RGBA",(w+9,h))
+            padded.alpha_composite(art)
+            art=padded
+        photo=ImageTk.PhotoImage(art)
         photos.append(photo)
         return photo
     style.configure("Rail.Vertical.TScrollbar",background="#326051",troughcolor=COLORS["rail"],
@@ -95,8 +100,8 @@ def soft_controls(style):
             ('Button.padding',{'sticky':'nsew','children':[('Button.label',{'sticky':'nsew'})]})]})])
         pose=name=="Pose.TButton"
         style.configure(name,anchor="w" if pose else "center",font=("Segoe UI",-14,"bold"),
-                        width=0, padding=(12,6 if pose else 10), foreground=fg)
-        style.map(name,foreground=[('disabled','#78887D'),('!disabled',fg)])
+                        width=0, padding=(6,1 if pose else 3), foreground=fg,background=COLORS["surface"])
+        style.map(name,background=[("!disabled",COLORS["surface"])],foreground=[('disabled','#78887D'),('!disabled',fg)])
     if 'GroveToggle' not in style.element_names():
         style.element_create('GroveToggle','image',shape(34,20,'#9BAFA4','#91A79B',False),
             ('selected',shape(34,20,'#197360','#197360',True)),sticky='w')

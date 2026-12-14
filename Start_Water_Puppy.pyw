@@ -2629,10 +2629,10 @@ class WaterPet:
             self.theme_activity_buttons[kind] = button
         message = ("Snooze or finish the current reminder before playing." if blocked else
                    "Choose a seasonal theme to see its activities here." if not options else
-                   "Desktop effects are off. Enable them in Seasons & festivals." if key in THEME_EFFECT_LABELS and not effects else
-                   "These activities match your active theme. Automatic timing is in Seasons & festivals.")
+                   "Desktop effects are off. Enable them in Seasons." if key in THEME_EFFECT_LABELS and not effects else
+                   "These activities match your active theme. Automatic timing is in Seasons.")
         ttk.Label(section, text=message, style="CardSub.TLabel").pack(anchor="w", pady=(8, 8))
-        ttk.Button(section, text="Choose theme / timing", command=lambda: self.studio_notebook.select(6)).pack(anchor="w", pady=(0, 12))
+        ttk.Button(section, text="Season settings", command=lambda: self.studio_notebook.select(6)).pack(anchor="w", pady=(0, 12))
         preview = getattr(self, "theme_preview_button", None)
         if preview is not None:
             preview.configure(state="normal" if options and not blocked else "disabled")
@@ -3463,8 +3463,8 @@ class WaterPet:
         else:
             self.canvas.move("cloud", offset_x, 0)
         if getattr(self, "cloud_below", False):
-            self.canvas.move("cloud", 0, 164 + offset_y)
-            for item, y in zip(self.canvas.find_withtag("cloud_tail"), (130, 149)):
+            self.canvas.move("cloud", 0, 152 + offset_y)
+            for item, y in zip(self.canvas.find_withtag("cloud_tail"), (124, 139)):
                 coords = self.canvas.coords(item)
                 self.canvas.coords(item, coords[0], y + offset_y, coords[2], y + offset_y + 10)
         else:
@@ -4605,6 +4605,19 @@ class WaterPet:
         )
         self.memories_label.pack(side="bottom", anchor="w", padx=18, pady=(0, 20))
 
+        def size_rail(event):
+            compact = event.height < 535
+            if getattr(rail,"compact",None)==compact:
+                return
+            rail.compact=compact
+            for button in nav_buttons:
+                button.configure(pady=6 if compact else 11)
+            if compact:
+                self.memories_label.pack_forget()
+            else:
+                self.memories_label.pack(side="bottom", anchor="w", padx=18, pady=(0, 20))
+        rail.bind("<Configure>",size_rail)
+
         build_home(self, overview_frame)
 
         ttk.Label(history_frame, text="Water history", style="Hero.TLabel").pack(anchor="w")
@@ -4746,8 +4759,16 @@ class WaterPet:
                 pady=(0, 8),
             )
             self.activity_buttons.append(button)
-        for column in range(2):
-            activity_grid.columnconfigure(column, weight=1)
+        def size_activities(event):
+            cols=2 if event.width>=565 else 1
+            if getattr(activity_grid,"cols",None)==cols:
+                return
+            activity_grid.cols=cols
+            activity_grid.columnconfigure(0,weight=1,uniform="activity")
+            activity_grid.columnconfigure(1,weight=cols-1,uniform="activity" if cols==2 else "")
+            for i,button in enumerate(self.activity_buttons):
+                button.grid(row=i//cols,column=i%cols,padx=(8 if i%cols else 0,0))
+        self.home_pages[4].canvas.bind("<Configure>",size_activities,add="+")
         self._refresh_theme_activities()
 
         bind_page_wheel(window, [*self.home_pages, nav_page])

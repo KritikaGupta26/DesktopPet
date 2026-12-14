@@ -12,7 +12,6 @@ class HomePage(ttk.Frame):
         self.vertical = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.horizontal = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
-        self.vertical.grid(row=0, column=1, sticky="ns")
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
@@ -41,6 +40,11 @@ class HomePage(ttk.Frame):
         needed = width if self.fit_width else self.body.winfo_reqwidth()
         self.canvas.itemconfigure(self.item, width=max(width, needed))
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
+        if self.body.winfo_reqheight() > self.canvas.winfo_height() + 2:
+            self.vertical.grid(row=0, column=1, sticky="ns")
+        else:
+            self.vertical.grid_remove()
+            self.canvas.yview_moveto(0)
         if needed > width + 2:
             self.horizontal.grid(row=1, column=0, sticky="ew")
         else:

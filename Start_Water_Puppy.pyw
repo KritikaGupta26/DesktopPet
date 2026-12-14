@@ -28,6 +28,7 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 from scene_playback import scene_pose, scene_duration
 from home_layout import HomePage, bind_page_wheel
+from studio_visuals import COLORS, configure_studio, CompanionCard, breathing_pose
 from locomotion import escape_target, run_step
 from wardrobe import Wardrobe
 from pose_appearance import fit_sequence
@@ -178,7 +179,7 @@ def windows_menu_active(thread_id: int | None = None) -> bool:
 
 
 APP_NAME = "WaterPuppy"
-APP_VERSION = 38
+APP_VERSION = 39
 REMINDER_MINUTES = 30
 WATER_DECLINE_SECONDS = 8
 WALK_FRAME_ORDER = tuple(range(8))
@@ -207,19 +208,7 @@ PALETTE = {
     "sky": "#E3F4FF",
 }
 
-GLASS = {
-    "window": "#111318",
-    "rail": "#151820",
-    "surface": "#1C2029",
-    "surface_hover": "#272C37",
-    "border": "#343A46",
-    "text": "#F7F8FC",
-    "muted": "#A7AFBF",
-    "accent": "#7C6CF2",
-    "accent_hover": "#9285FF",
-    "aqua": "#67D8C2",
-    "danger": "#FF8FA3",
-}
+GLASS = COLORS
 
 PET_LABELS = {"panda": "Panda"}
 
@@ -1174,6 +1163,29 @@ class WaterPet:
                    "somersault":"forward_roll"}
         if state in aliases:
             if state in ("normal","blink","sad"):elapsed=now.timestamp()
+            if state in ("normal", "blink"):
+                base = self._pack_image(aliases[state], elapsed)
+                # Determine the same pose as the ordinary animation, then breathe it.
+                name = next((name for name, photo in self.images["panda"].items()
+                             if photo is base), None) if self._current_theme() == "classic" else None
+                if name is None:
+                    # Seasonal frames already use a bounded cache keyed by theme/name.
+                    name = next((key[1] for key, photo in self.styled_photos.items() if photo is base), None)
+                if name:
+                    phase = int(time.monotonic() % 4.8 / 4.8 * 24)
+                    key = (self._current_theme(), name, phase)
+                    cache = getattr(self, "breathing_photos", None)
+                    if cache is None:
+                        cache = self.breathing_photos = OrderedDict()
+                    if key not in cache:
+                        raw = self.image_pil[name]
+                        dressed = raw if key[0] == "classic" else self.wardrobe.dress(raw, key[0], name)
+                        cache[key] = ImageTk.PhotoImage(breathing_pose(dressed, phase/24))
+                        while len(cache) > 144:
+                            cache.popitem(last=False)
+                    cache.move_to_end(key)
+                    return cache[key]
+                return base
             return self._pack_image(aliases[state],elapsed)
         if state == "meditate":state="meditate_hd"
         return self._styled_image(state)
@@ -4470,8 +4482,8 @@ class WaterPet:
         window.title(f"{self.pet_name.get()} · Panda Home v{APP_VERSION}")
         screen_width = window.winfo_screenwidth()
         screen_height = window.winfo_screenheight()
-        studio_width = min(1040, max(1, screen_width - 48))
-        studio_height = min(760, max(1, screen_height - 88))
+        studio_width = min(1120, max(1, screen_width - 48))
+        studio_height = min(840, max(1, screen_height - 88))
         studio_x = max(20, (screen_width - studio_width) // 2)
         studio_y = max(20, (screen_height - studio_height) // 2)
         window.geometry(
@@ -4513,6 +4525,8 @@ class WaterPet:
         style.configure("Treeview.Heading", background=GLASS["surface_hover"], foreground=GLASS["muted"], relief="flat", padding=7, font=("Segoe UI Variable Text", 9, "bold"))
         style.map("Treeview.Heading", background=[("active", GLASS["border"])])
 
+        configure_studio(style)
+
         shell = tk.Frame(window, bg=GLASS["window"])
         shell.pack(fill="both", expand=True, padx=1, pady=1)
         rail_font = tkfont.Font(window, family="Segoe UI Variable Text", size=10)
@@ -4526,12 +4540,12 @@ class WaterPet:
         shell.columnconfigure(1, weight=1, minsize=1)
         shell.rowconfigure(0, weight=1)
 
-        tk.Label(rail, text="●", bg=GLASS["rail"], fg=GLASS["aqua"], font=("Segoe UI", 12)).pack(anchor="w", padx=18, pady=(22, 2))
+        tk.Label(rail, text="◒", bg=GLASS["rail"], fg=GLASS["accent"], font=("Segoe UI", 24)).pack(anchor="w", padx=18, pady=(24, 4))
         tk.Label(rail, text="Water Panda", bg=GLASS["rail"], fg=GLASS["text"], font=("Segoe UI Variable Display", 15, "bold")).pack(anchor="w", padx=18)
-        tk.Label(rail, text=f"v{APP_VERSION} · Your quiet companion", bg=GLASS["rail"], fg=GLASS["muted"], font=("Segoe UI Variable Text", 8), wraplength=rail_width-36, justify="left").pack(anchor="w", padx=18, pady=(2, 20))
+        tk.Label(rail, text=f"v{APP_VERSION} · Your quiet companion", bg=GLASS["rail"], fg=GLASS["muted"], font=("Segoe UI", 10), wraplength=rail_width-36, justify="left").pack(anchor="w", padx=18, pady=(2, 20))
 
         page_host = tk.Frame(content, bg=GLASS["surface"])
-        page_host.pack(fill="both", expand=True, padx=20, pady=18)
+        page_host.pack(fill="both", expand=True, padx=26, pady=24)
         self.home_pages = [HomePage(page_host, GLASS["surface"], fit_width=index in (0, 1)) for index in range(7)]
         overview_frame, history_frame, reminder_frame, pet_frame, activities_frame, behavior_frame, themes_page = [page.body for page in self.home_pages]
         self.behavior_canvas = self.home_pages[5].canvas
@@ -4556,8 +4570,9 @@ class WaterPet:
                 activeforeground=GLASS["text"],
                 font=("Segoe UI Variable Text", 10),
                 padx=16,
-                pady=11,
+                pady=13,
                 cursor="hand2",
+                highlightthickness=0,
             )
             button.pack(fill="x", padx=10, pady=2)
             nav_buttons.append(button)
@@ -4577,21 +4592,28 @@ class WaterPet:
         )
         self.memories_label.pack(side="bottom", anchor="w", padx=18, pady=(0, 20))
 
-        ttk.Label(overview_frame, text="Good to see you", style="Hero.TLabel").pack(anchor="w")
-        ttk.Label(overview_frame, text=f"{self.pet_name.get()} is keeping the little things on track.", style="Sub.TLabel").pack(anchor="w", pady=(2, 22))
-        self.today_label = ttk.Label(overview_frame, text="Today  ·  0 ml", style="CardTitle.TLabel")
+        self.companion_card = CompanionCard(overview_frame, self)
+        self.companion_card.pack(fill="x", pady=(0, 20))
+        quick = ttk.Frame(overview_frame)
+        quick.pack(fill="x", pady=(0, 20))
+        ttk.Label(quick, text="Log a sip", style="Sub.TLabel").pack(side="left", padx=(0, 16))
+        for amount in (100, 200, 300):
+            ttk.Button(quick, text=f"+ {amount} ml", style="Accent.TButton" if amount == 200 else "TButton",
+                       command=lambda ml=amount: self._log_home_water(ml)).pack(side="left", padx=(0, 8))
+        self.today_label = ttk.Label(overview_frame, text="Today · 0 ml", style="CardTitle.TLabel")
         self.today_label.pack(anchor="w")
         self.summary_label = ttk.Label(overview_frame, text="Your last seven days", style="CardSub.TLabel")
-        self.summary_label.pack(anchor="w", pady=(2, 5))
-        self.chart_canvas = tk.Canvas(overview_frame, height=164, bg=GLASS["surface"], highlightthickness=0)
-        self.chart_canvas.pack(fill="x", pady=(0, 12))
-        ttk.Label(overview_frame, text="Recent sips", style="CardTitle.TLabel").pack(anchor="w", pady=(2, 7))
-        self.entry_tree = ttk.Treeview(overview_frame, columns=("time", "amount"), show="headings", height=6)
-        self.entry_tree.heading("time", text="Recorded at")
-        self.entry_tree.heading("amount", text="Amount")
+        self.summary_label.pack(anchor="w", pady=(4, 8))
+        self.chart_canvas = tk.Canvas(overview_frame, height=168, bg=GLASS["surface"], highlightthickness=0)
+        self.chart_canvas.pack(fill="x", pady=(0, 20))
+        self.chart_canvas.bind("<Configure>", lambda e: self._draw_week_chart(getattr(self, "_week_totals", {})))
+        ttk.Label(overview_frame, text="Recent sips", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 10))
+        self.entry_tree = ttk.Treeview(overview_frame, columns=("time", "amount"), show="headings", height=3)
+        self.entry_tree.heading("time", text="RECORDED AT")
+        self.entry_tree.heading("amount", text="AMOUNT")
         self.entry_tree.column("time", width=330, anchor="w")
         self.entry_tree.column("amount", width=110, anchor="center")
-        self.entry_tree.pack(fill="both", expand=True)
+        self.entry_tree.pack(fill="x")
 
         ttk.Label(history_frame, text="Water history", style="Hero.TLabel").pack(anchor="w")
         ttk.Label(history_frame, text="Every check-in stays on this device.", style="Sub.TLabel").pack(anchor="w", pady=(2, 18))
@@ -5098,66 +5120,42 @@ class WaterPet:
         self._draw_week_chart(dict(week_rows))
         self._refresh_reminders()
 
+    def _log_home_water(self, millilitres):
+        # A custom alert must stay active until the user handles it.
+        if self.active_alert_kind:
+            self.history_feedback_var.set("Handle your active reminder before logging water.")
+            return
+        self.prompt_visible = True
+        self.record_water(millilitres)
+
     def _draw_week_chart(self, totals: dict[str, int]) -> None:
+        self._week_totals = totals
         if self.chart_canvas is None or not self.chart_canvas.winfo_exists():
             return
         canvas = self.chart_canvas
         canvas.delete("all")
-        canvas.update_idletasks()
-        width = max(440, canvas.winfo_width())
-        height = 150
+        width = max(160, canvas.winfo_width())
         days = [datetime.now().date() - timedelta(days=offset) for offset in range(6, -1, -1)]
-        values = [int(totals.get(day.isoformat(), 0)) for day in days]
-        maximum = max(values) if max(values, default=0) else 1
-        left = 14
-        gap = 10
-        bar_width = max(32, (width - 2 * left - 6 * gap) // 7)
-        baseline = 119
-
-        canvas.create_line(
-            left,
-            baseline,
-            width - left,
-            baseline,
-            fill=GLASS["border"],
-        )
+        values = [max(0, int(totals.get(day.isoformat(), 0))) for day in days]
+        maximum = max(1, *values)
+        left, baseline = 16, 128
+        slot = (width - 2 * left) / 7
+        bar_width = min(46, slot * .58)
+        for fraction in (0, .5, 1):
+            y = baseline - 92 * fraction
+            canvas.create_line(left, y, width-left, y, fill=GLASS["border"], dash=(2, 5))
         for index, (day, value) in enumerate(zip(days, values)):
-            x1 = left + index * (bar_width + gap)
-            x2 = x1 + bar_width
-            bar_height = 7 if value == 0 else max(16, round(78 * value / maximum))
-            y1 = baseline - bar_height
-            fill = GLASS["aqua"] if index == 6 else GLASS["accent"]
-            canvas.create_rectangle(
-                x1,
-                y1 + 7,
-                x2,
-                baseline,
-                fill=fill,
-                outline="",
-            )
-            canvas.create_oval(
-                x1,
-                y1,
-                x2,
-                y1 + 14,
-                fill=fill,
-                outline="",
-            )
+            x = left + slot * (index + .5)
             if value:
-                canvas.create_text(
-                    (x1 + x2) // 2,
-                    y1 - 8,
-                    text=str(value),
-                    fill=GLASS["muted"],
-                    font=("Segoe UI Variable Text", 7, "bold"),
-                )
-            canvas.create_text(
-                (x1 + x2) // 2,
-                137,
-                text=day.strftime("%a")[0],
-                fill=GLASS["muted"],
-                font=("Segoe UI Variable Text", 8, "bold"),
-            )
+                height = max(8, 92 * value / maximum)
+                y = baseline - height
+                fill = GLASS["accent"] if index == 6 else GLASS["aqua"]
+                canvas.create_rectangle(x-bar_width/2, y+4, x+bar_width/2, baseline, fill=fill, outline="")
+                canvas.create_oval(x-bar_width/2, y, x+bar_width/2, y+8, fill=fill, outline="")
+                canvas.create_text(x, y-10, text=f"{value:,}", fill=GLASS["text"], font=("Segoe UI", 9, "bold"))
+            else:
+                canvas.create_oval(x-2, baseline-4, x+2, baseline, fill=GLASS["border"], outline="")
+            canvas.create_text(x, 149, text=day.strftime("%a"), fill=GLASS["accent"] if index == 6 else GLASS["muted"], font=("Segoe UI", 9, "bold"))
 
     def _cancel_undo_confirmation(self) -> None:
         self.undo_confirmation_id = None

@@ -1,36 +1,10 @@
-# Water Panda v38.0.0
+# Water Panda v39 for Windows
 
-Keep the existing cute panda: its large warm eyes, cream tuft, small body and original core artwork. This update includes the preceding shared-size and costume corrections without using the rejected adult panda redesign.
+v39 updates Panda Home with warm mint and cream colors, larger type, a live companion welcome card, quick water logging, a responsive seven-day chart, calmer tables and scrollbars shown only when needed. The desktop panda gains subtle breathing animation with fixed feet and a bounded frame cache; existing artwork, seasonal outfits, routines, reminders and local history are retained.
 
-Add sixteen matching action poses and ten finite performances: kung fu practice, secret snack, noodle break, bamboo staff practice, wobbly balance, butterfly curiosity, shadow inspection, scroll doodling, sideways tumble and wobbly heroic landing. Each performance has setup, action and recovery, appears in Activities and Behaviour, and is interrupted by reminders. These are keyframe sequences; this release does not claim a fully rigged 3D character or newly drawn inbetween frames for every action.
+The new UI uses text contrast of at least 4.5:1 for its muted, body and selected-navigation labels. Zero-intake days are small baseline dots rather than artificial bars. The home card adapts to narrow windows and pauses its animation when hidden.
 
-Organic mode now respects the activity checkboxes, shuffles enabled activities fairly and retains prank cooldowns. The old full-default activity pool gains the new performances once; later disabled choices and Manual only remain saved. A pending hunger request prevents automatic snack performances. Sideways tumble uses the actual side-roll art, separately from the somersault.
-
-Active redraws use a 40 ms interval (previously 80 ms). Fractional desktop coordinates survive rounding for the native window, and walk/run travel, legacy offsets, falling and particle timing are adjusted to retain their intended speed. Existing water amounts, snooze, decline, reminder history, night rest and theme effects remain available. The new props have explicit foreground masks so costumes do not cover bowls, scrolls, dumplings or staffs.
-
-Build on Windows with `Build_Windows_v38.ps1`, or use the Windows Actions workflow. Installer version is 38.0.0. Install only after a successful Windows build and packaged UI validation.
-
-Offline checks: `python -m unittest discover -s tests -q`. Runtime-rendered review: `python tools/review_character38.py`. New art source and review images are in `artwork/v38/`. Read `RELEASE_v38.md` for current validation and limitations.
-
-## Previous release history
-
-# Water Panda v37.0.0
-
-This update enables a complete Organic routine on the first upgrade. All 21 everyday activities get a turn in a shuffled queue, including Somersault, Mirror surprise and Boo. Timing varies around the chosen interval and with personality; pranks have a 15-minute cooldown. Ordinary roaming cannot starve routines. Short spontaneous runs belong to locomotion, and edge activities approach an edge first. Water, movement and hunger keep their dedicated schedules and do not create random water-history records.
-
-Night rest defaults to 22:00–07:00 in the computer's local time, even while you work. The panda approaches the nearest lower corner, settles, sleeps with breathing, briefly checks in roughly every 20 minutes and returns to sleep. Behaviour lets you choose hours, corner and check-in interval or disable night rest. Personal/water reminders take priority, and manual actions complete before returning to rest. Equal start/end times are rejected. Subsequent saved Behaviour choices, including Manual only, are preserved.
-
-Headgear now fits the head and turns with the actual pose. Sleep artwork keeps a mostly upright head despite a sideways torso. Reviewed inner garment/turban linings are removed from the foreground; faces and props remain visible. The original character artwork and ghost bedsheet are retained.
-
-Install the new Windows installer after exiting the old running copy. Settings, water history and personal reminders stay in the existing WaterPuppy data folder. This release includes source and build instructions. Automated Windows evidence covers the runner's monitor; it cannot establish appearance on every Windows 11 DPI arrangement.
-
-## Earlier features and architecture
-
-# Water Panda v36 for Windows
-
-A small animated desktop panda with water/custom reminders, local history, feeding, configurable routines and sixteen seasonal themes.
-
-v36 removes Fetch, rebuilds running and cursor avoidance, adds pillar peekaboo, keeps thematic outfits during actions and gives every Panda Home page measured margins and usable wheel scrolling. Diwali/New Year/birthday fireworks and Holi colour puffs are finite click-through effects with a setting. Reminders stop effects immediately.
+Validation: 155 existing tests passed locally. Four additional tests cover breathing bounds and alpha, narrow charts, alert-safe quick logging and text contrast. The Windows build workflow exercises the packaged app and captures actual screens before publishing an installer.
 
 Download the tagged family ZIP and run `Water_Panda_Setup.exe`; Python is needed only for source development. Close the existing panda before upgrading. Local settings/history are preserved.
 

@@ -2,7 +2,7 @@
 from collections import OrderedDict
 import math
 from ghost_cloak import dress_ghost
-from PIL import Image, ImageChops, ImageDraw, ImageOps
+from PIL import Image, ImageChops, ImageDraw, ImageOps, ImageFilter
 
 
 # Reviewed source coordinates: inner linings belong behind the panda, not on
@@ -53,6 +53,7 @@ TILTS = {
     "grove": (7,7,14,21,7,5),
     "pack_water_offer": (12,12,12,10,8,5,0,0),
     "pack_alternate_offer": (5,10,12,12,12,7),
+    "pack_fetch": (-12,-11,8,5,0,3,7,0),
     "pack_jump": (8,8,11,16,16,14,9,4),
     "pack_wave": (6,-13,-26,-20),
     "pack_petting": (6,24,-23,-7),
@@ -65,7 +66,7 @@ TILTS = {
     "pack_hula_hoop": (4,15,-12,7,12,-12,6,11),
     "pack_dance": (6,15,22,3),
     "pack_lazy_stretch": (-7,12,-42,3),
-    "pack_side_roll": (-14,50,-48,-34),
+    "pack_side_roll": (-14,50,-36,-34),
     "pack_sploot": (-7,-6,11,11),
     "pack_forward_roll": (5,8,0,-24,180,17,0,5),
     "pack_sleep": (18,)*6,
@@ -79,7 +80,7 @@ TILTS = {
 CROWNS = {
     "pack_sploot_0":(89,96,90), "pack_sploot_1":(88,111,91),
     "pack_sploot_2":(72,118,88), "pack_sploot_3":(79,120,86),
-    "pack_side_roll_1":(56,98,84), "pack_side_roll_2":(123,101,85),
+    "pack_side_roll_1":(56,98,84), "pack_side_roll_2":(126,89,77),
     "pack_side_roll_3":(125,110,80), "pack_lazy_stretch_2":(137,60,85),
     "pack_wake_up_0":(55,119,79), "pack_wake_up_1":(58,116,79),
     "pack_forward_roll_2":(90,62,97), "pack_forward_roll_3":(128,102,78), "pack_forward_roll_4":(91,151,97),
@@ -336,6 +337,7 @@ NECKS = {
     "pack_forward_roll_4": (90,91,180,62,35),
     "pack_forward_roll_5": (93,120,31,41,37),
     "pack_forward_roll_6": (90,123,0,35,30),
+    "pack_fetch_1":(62,103,-61,42,37),
     "fetch_chase":(62,103,-78,41,29),
     "bored_7":(79,130,0,43,16),
 }
@@ -400,6 +402,9 @@ class Wardrobe:
         if image.size==(180,180):
             corrected={
                 "pack_drink_water_4":(43,17,138,104),
+                "pack_fetch_1":(54,42,155,135),
+                "pack_fetch_2":(44,37,145,123),
+                "pack_fetch_4":(40,23,127,99),
                 "pack_forward_roll_1":(40,36,137,119),
                 "pack_forward_roll_2":(33,47,145,152),
                 "pack_forward_roll_6":(44,45,149,123),
@@ -410,6 +415,8 @@ class Wardrobe:
                 "pack_sploot_2":(32,105,128,161),
                 "pack_sploot_3":(36,106,132,161),
             }
+            if key.startswith(("pack_wiggle_","pack_bow_","pack_sneeze_")):
+                head=(*head[:3],head[3]+4)
             if key=="offer_6":
                 head=(43,13,134,84)
             if key.startswith(("run_right_","run_left_")):
@@ -522,6 +529,21 @@ class Wardrobe:
             protect=ImageChops.lighter(protect,self.prop_masks[key])
         if key in ("pack_sploot_0","pack_sploot_1"):
             ImageDraw.Draw(protect).ellipse((77,38 if key.endswith("_0") else 58,113,78 if key.endswith("_0") else 96),fill=255)
+        if key.startswith(("pack_fetch_","pack_catch_ball_","pack_chase_ball_")):
+            # Include the pale highlight in the ball's foreground mask.
+            # Saturation alone leaves a piece of collar in the reflection.
+            ball=Image.new("L",image.size)
+            ball.putdata([255 if a>=128 and r>150 and r>g*1.28 and b>g*.68 else 0
+                          for r,g,b,a in image.getdata()])
+            ball=ball.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.MinFilter(5))
+            protect=ImageChops.lighter(protect,ball)
+            if key in ("pack_fetch_2","pack_fetch_3","pack_fetch_4","pack_fetch_5","pack_fetch_6","pack_fetch_7",
+                       "pack_catch_ball_1","pack_catch_ball_2","pack_catch_ball_3"):
+                arms=Image.new("L",image.size)
+                arms.paste(image.convert("L").point(lambda v:255 if v<100 else 0).crop((0,hb+3,image.width,image.height)),(0,hb+3))
+                protect=ImageChops.lighter(protect,arms)
+        if key=="pack_fetch_1":
+            ImageDraw.Draw(protect).ellipse((76,88,153,136),fill=255)
         if key=="bored_7":
             ImageDraw.Draw(protect).rectangle((0,139,180,180),fill=255)
         if glass:

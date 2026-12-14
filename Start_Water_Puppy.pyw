@@ -4555,6 +4555,7 @@ class WaterPet:
             page.place(relx=0, rely=0, relwidth=1, relheight=1)
 
         nav_page = HomePage(rail, GLASS["rail"], style="Rail.TFrame", padding=(0,0,0,4))
+        self.nav_page = nav_page
         nav_page.pack(fill="both", expand=True)
         nav_buttons: list[tk.Button] = []
         for label in ("Home", "Water history", "Reminders", "Panda settings", "Panda activities", "Behaviour", "Seasons & festivals"):
@@ -4593,9 +4594,9 @@ class WaterPet:
         self.memories_label.pack(side="bottom", anchor="w", padx=18, pady=(0, 20))
 
         self.companion_card = CompanionCard(overview_frame, self)
-        self.companion_card.pack(fill="x", pady=(0, 20))
+        self.companion_card.pack(fill="x", pady=(0, 14))
         quick = ttk.Frame(overview_frame)
-        quick.pack(fill="x", pady=(0, 20))
+        quick.pack(fill="x", pady=(0, 14))
         ttk.Label(quick, text="Log a sip", style="Sub.TLabel").pack(side="left", padx=(0, 16))
         for amount in (100, 200, 300):
             ttk.Button(quick, text=f"+ {amount} ml", style="Accent.TButton" if amount == 200 else "TButton",
@@ -4604,8 +4605,8 @@ class WaterPet:
         self.today_label.pack(anchor="w")
         self.summary_label = ttk.Label(overview_frame, text="Your last seven days", style="CardSub.TLabel")
         self.summary_label.pack(anchor="w", pady=(4, 8))
-        self.chart_canvas = tk.Canvas(overview_frame, height=168, bg=GLASS["surface"], highlightthickness=0)
-        self.chart_canvas.pack(fill="x", pady=(0, 20))
+        self.chart_canvas = tk.Canvas(overview_frame, height=150, bg=GLASS["surface"], highlightthickness=0)
+        self.chart_canvas.pack(fill="x", pady=(0, 12))
         self.chart_canvas.bind("<Configure>", lambda e: self._draw_week_chart(getattr(self, "_week_totals", {})))
         ttk.Label(overview_frame, text="Recent sips", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 10))
         self.entry_tree = ttk.Treeview(overview_frame, columns=("time", "amount"), show="headings", height=3)
@@ -5100,7 +5101,7 @@ class WaterPet:
             )
 
         if self.today_label is not None:
-            self.today_label.configure(text=f"Today · {today_total} ml")
+            self.today_label.configure(text="Your week" if hasattr(self, "companion_card") else f"Today · {today_total} ml")
         self.today_total_cache = int(today_total)
         week_total = sum(int(row[1]) for row in week_rows)
         active_days = len(week_rows)
@@ -5138,16 +5139,16 @@ class WaterPet:
         days = [datetime.now().date() - timedelta(days=offset) for offset in range(6, -1, -1)]
         values = [max(0, int(totals.get(day.isoformat(), 0))) for day in days]
         maximum = max(1, *values)
-        left, baseline = 16, 128
+        left, baseline = 16, 112
         slot = (width - 2 * left) / 7
         bar_width = min(46, slot * .58)
         for fraction in (0, .5, 1):
-            y = baseline - 92 * fraction
+            y = baseline - 78 * fraction
             canvas.create_line(left, y, width-left, y, fill=GLASS["border"], dash=(2, 5))
         for index, (day, value) in enumerate(zip(days, values)):
             x = left + slot * (index + .5)
             if value:
-                height = max(8, 92 * value / maximum)
+                height = max(8, 78 * value / maximum)
                 y = baseline - height
                 fill = GLASS["accent"] if index == 6 else GLASS["aqua"]
                 canvas.create_rectangle(x-bar_width/2, y+4, x+bar_width/2, baseline, fill=fill, outline="")
@@ -5155,7 +5156,7 @@ class WaterPet:
                 canvas.create_text(x, y-10, text=f"{value:,}", fill=GLASS["text"], font=("Segoe UI", 9, "bold"))
             else:
                 canvas.create_oval(x-2, baseline-4, x+2, baseline, fill=GLASS["border"], outline="")
-            canvas.create_text(x, 149, text=day.strftime("%a"), fill=GLASS["accent"] if index == 6 else GLASS["muted"], font=("Segoe UI", 9, "bold"))
+            canvas.create_text(x, 135, text=day.strftime("%a"), fill=GLASS["accent"] if index == 6 else GLASS["muted"], font=("Segoe UI", 9, "bold"))
 
     def _cancel_undo_confirmation(self) -> None:
         self.undo_confirmation_id = None

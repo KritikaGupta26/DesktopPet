@@ -7,11 +7,13 @@ class HomePage(ttk.Frame):
     def __init__(self, parent, background, style="Glass.TFrame", padding=(4, 4, 12, 20), fit_width=False):
         super().__init__(parent, style=style)
         self.fit_width = fit_width
+        self.auto_hide_scrollbar = style != "Rail.TFrame"
         self.canvas = tk.Canvas(self, bg=background, highlightthickness=0,
                                 borderwidth=0, width=1, height=1, yscrollincrement=24)
         self.vertical = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.horizontal = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
+        self.vertical.grid(row=0, column=1, sticky="ns")
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.rowconfigure(0, weight=1)
         self.columnconfigure(0, weight=1)
@@ -40,7 +42,7 @@ class HomePage(ttk.Frame):
         needed = width if self.fit_width else self.body.winfo_reqwidth()
         self.canvas.itemconfigure(self.item, width=max(width, needed))
         self.canvas.configure(scrollregion=self.canvas.bbox("all"))
-        if self.body.winfo_reqheight() > self.canvas.winfo_height() + 2:
+        if not self.auto_hide_scrollbar or self.body.winfo_reqheight() > self.canvas.winfo_height() + 2:
             self.vertical.grid(row=0, column=1, sticky="ns")
         else:
             self.vertical.grid_remove()

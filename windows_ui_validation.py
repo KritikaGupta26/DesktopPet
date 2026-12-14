@@ -320,6 +320,16 @@ def run_validation(pet_type, output_path: Path) -> None:
             app.show_history()
             app.root.update()
             check("Panda Home opens", app.history_window.winfo_exists())
+            nav = app.nav_page
+            first_nav = nav.body.winfo_children()[0]
+            report['navigation_layout'] = {
+                'canvas': nav.canvas.winfo_geometry(), 'body': nav.body.winfo_geometry(),
+                'view': list(nav.canvas.yview()), 'first_button': first_nav.winfo_geometry(),
+                'first_button_y': first_nav.winfo_rooty(), 'canvas_y': nav.canvas.winfo_rooty(),
+            }
+            check("Navigation first button mapped", first_nav.winfo_ismapped())
+            check("Navigation starts inside its viewport", nav.canvas.winfo_rooty() <= first_nav.winfo_rooty()
+                  < nav.canvas.winfo_rooty() + nav.canvas.winfo_height())
             snapshot("panda_home", app.history_window)
             check("Panda does not cover Panda Home", not app.root.winfo_viewable())
             for index, name in enumerate(("home", "history", "reminders", "settings", "activities", "behaviour", "themes")):

@@ -62,3 +62,18 @@ class HatFitTests(unittest.TestCase):
             for col in range(x-13,x+14):
                 blues=[y for y in range(b-4,b+12) if result.getpixel((col,y))[2]>result.getpixel((col,y))[0]+25]
                 self.assertGreaterEqual(len(blues),5,(key,col))
+
+    def test_side_roll_keeps_every_outfit_visible(self):
+        import json
+        w=Wardrobe(ASSETS)
+        keys=[f"pack_side_roll_{i}" for i in range(4)]
+        originals=[]
+        for key in keys:
+            with Image.open(ASSETS/(key+".png")) as source:
+                originals.append(source.convert("RGBA"))
+        for key,(base,g) in zip(keys,fit_sequence(originals,keys)):
+            w.geometry[key]=g
+            for theme in json.loads((ASSETS/"wardrobe_manifest.json").read_text()):
+                frame=w.dress(base,theme,key)
+                change=ImageChops.difference(frame.convert("RGB"),base.convert("RGB")).convert("L")
+                self.assertGreater(sum(change.histogram()[10:]),60,(key,theme))

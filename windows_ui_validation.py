@@ -91,6 +91,9 @@ def run_validation(pet_type, output_path: Path) -> None:
             app.roam_enabled.set(False)
             app.sleep_enabled.set(False)
             app.night_enabled.set(False)
+            # Startup may have already entered the clock-dependent night routine.
+            # Apply the disabled setting now, rather than racing the next 40ms tick.
+            app._update_night_behavior(datetime.now())
             app.movement_enabled.set(False)
             app.next_idle_activity = datetime.now() + timedelta(hours=1)
             app.next_reminder = datetime.now() + timedelta(hours=1)
@@ -126,6 +129,12 @@ def run_validation(pet_type, output_path: Path) -> None:
                 app.next_idle_activity = datetime.now()-timedelta(seconds=1)
                 app.next_prank = datetime.now()-timedelta(seconds=1)
                 app._update_idle_mood(datetime.now())
+                if not (app.idle_mood or app.pending_edge_action):
+                    report['organic_dispatch_state'] = {
+                        'night_active': app.night_active, 'night_enabled': app.night_enabled.get(),
+                        'state': app.state, 'motion_mode': app.motion_mode,
+                        'chatter': app.chatter_text, 'studio_open': app._studio_is_open(),
+                    }
                 organic_seen.add(app.last_routine_key)
                 check(f"Organic action started from roaming: {app.last_routine_key}",bool(app.idle_mood or app.pending_edge_action))
             check("Organic queue reaches every everyday activity",organic_seen==set(app.routine_enabled))
@@ -320,6 +329,16 @@ def run_validation(pet_type, output_path: Path) -> None:
             app.show_history()
             app.root.update()
             check("Panda Home opens", app.history_window.winfo_exists())
+            nav = app.nav_page
+            first_nav = nav.body.winfo_children()[0]
+            report['navigation_layout'] = {
+                'canvas': nav.canvas.winfo_geometry(), 'body': nav.body.winfo_geometry(),
+                'view': list(nav.canvas.yview()), 'first_button': first_nav.winfo_geometry(),
+                'first_button_y': first_nav.winfo_rooty(), 'canvas_y': nav.canvas.winfo_rooty(),
+            }
+            check("Navigation first button mapped", first_nav.winfo_ismapped())
+            check("Navigation starts inside its viewport", nav.canvas.winfo_rooty() <= first_nav.winfo_rooty()
+                  < nav.canvas.winfo_rooty() + nav.canvas.winfo_height())
             snapshot("panda_home", app.history_window)
             check("Panda does not cover Panda Home", not app.root.winfo_viewable())
             for index, name in enumerate(("home", "history", "reminders", "settings", "activities", "behaviour", "themes")):

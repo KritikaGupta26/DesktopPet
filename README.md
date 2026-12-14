@@ -1,6 +1,6 @@
 # Water Panda v39 for Windows
 
-v39 updates Panda Home with warm mint and cream colors, larger type, a live companion welcome card, quick water logging, a responsive seven-day chart, calmer tables and scrollbars shown only when needed. The desktop panda gains subtle breathing animation with fixed feet and a bounded frame cache; existing artwork, seasonal outfits, routines, reminders and local history are retained.
+v39 updates Panda Home with warm mint and cream colors, larger type, a live companion welcome card, quick water logging, a responsive seven-day chart, calmer tables and quieter scrollbars. The desktop panda gains subtle breathing animation with fixed feet and a bounded frame cache; existing artwork, seasonal outfits, routines, reminders and local history are retained.
 
 The new UI uses text contrast of at least 4.5:1 for its muted, body and selected-navigation labels. Zero-intake days are small baseline dots rather than artificial bars. The home card adapts to narrow windows and pauses its animation when hidden.
 

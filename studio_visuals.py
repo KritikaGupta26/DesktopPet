@@ -5,13 +5,13 @@ import time
 import tkinter as tk
 import tkinter.font as tkfont
 from tkinter import ttk
-from PIL import Image, ImageTk
+from PIL import Image, ImageTk, ImageDraw
 
 COLORS = {
-    'window': '#F5F3ED', 'rail': '#EEEFE6', 'surface': '#FAF9F5',
+    'window': '#F5F3ED', 'rail': '#153E35', 'surface': '#F6F8F4',
     'surface_hover': '#E5EDE2', 'border': '#DCE2D7', 'text': '#25392F',
     'muted': '#5C6D62', 'accent': '#326D53', 'accent_hover': '#2B614A',
-    'aqua': '#68A98C', 'danger': '#AD4F57', 'card': '#FFFFFF',
+    'nav_active':'#133D33', 'nav_bg':'#BBE9D4', 'nav_text':'#D8EAE0', 'aqua': '#68A98C', 'danger': '#AD4F57', 'card': '#FFFFFF',
 }
 
 
@@ -39,6 +39,7 @@ def configure_studio(style):
                         lightcolor=c['surface'], darkcolor=c['surface'], arrowsize=10)
     style.configure('TEntry', padding=10, font=('Segoe UI', 11))
     style.configure('TCombobox', padding=9, font=('Segoe UI', 11))
+    return soft_controls(style)
 
 
 def breathing_pose(sprite, phase, binary_alpha=True):
@@ -64,69 +65,50 @@ def breathing_pose(sprite, phase, binary_alpha=True):
     return result
 
 
-class CompanionCard(tk.Canvas):
-    """A live companion, today's total and a compact welcome in one hero card."""
-    def __init__(self, parent, pet):
-        super().__init__(parent, height=200, bg=COLORS['surface'], highlightthickness=0)
-        self.pet = pet
-        self.photo = None
-        self._timer = None
-        self._photos = {}
-        self._title_font = tkfont.Font(self, family="Segoe UI", size=27, weight="bold")
-        self.bind('<Configure>', lambda e: self.draw())
-        self.bind('<Map>', self._start)
-        self.bind('<Unmap>', self._stop)
-        self.bind('<Destroy>', self._stop)
-
-    def _start(self, event=None):
-        if self._timer is None:
-            self._animate()
-
-    def _stop(self, event=None):
-        if self._timer is not None:
-            self.after_cancel(self._timer)
-            self._timer = None
-
-    def _animate(self):
-        self._timer = None
-        if self.winfo_exists() and self.winfo_ismapped():
-            self.draw()
-            self._timer = self.after(100, self._animate)
-
-    def draw(self):
-        self.delete('all')
-        w = max(260, self.winfo_width())
-        compact = w < 510
-        self.configure(height=200)
-        c = COLORS
-        self.create_rectangle(0, 0, w, 225, fill='#E7EEE1', outline='')
-        art_x = w - (72 if compact else 110)
-        self.create_oval(art_x-82, 4, art_x+82, 180, fill='#D8E6D2', outline='')
-        self.create_oval(art_x-58, 180, art_x+58, 190, fill='#C5D5BD', outline='')
-        theme = self.pet._current_theme()
-        phase = int(time.monotonic() % 4.8 / 4.8 * 24)
-        size = 130 if compact else 175
-        key = (theme, phase, size)
-        if key not in self._photos:
-            raw = self.pet.image_pil['pack_happy_idle_0']
-            dressed = raw if theme == 'classic' else self.pet.wardrobe.dress(raw, theme, 'pack_happy_idle_0')
-            image = breathing_pose(dressed, phase/24, binary_alpha=False)
-            image = image.resize((size,size), Image.Resampling.LANCZOS)
-            self._photos[key] = ImageTk.PhotoImage(image)
-            if len(self._photos) > 96:
-                self._photos = {key: self._photos[key]}
-        self.photo = self._photos[key]
-        self.create_image(art_x, 183, image=self.photo, anchor='s')
-        text_width = max(120, w - (170 if compact else 230))
-        self.create_text(24, 26, anchor='nw', text='YOUR LITTLE DAILY COMPANION',
-                         fill=c['accent'], font=('Segoe UI', 8, 'bold'), width=text_width)
-        self._title_font.configure(size=21 if compact else 27)
-        title = f'Hello, {self.pet.pet_name.get()}.'
-        while self._title_font.measure(title) > text_width and len(title) > 8:
-            title = title.rstrip('…')[:-1] + '…'
-        self.create_text(24, 54, anchor='nw', text=title,
-                         fill=c['text'], font=self._title_font)
-        self.create_text(24, 104, anchor='nw', text='A little pause. A sip of water.\nA moment for you.',
-                         fill=c['muted'], font=('Segoe UI', 10), width=text_width)
-        self.create_text(24, 160, anchor='nw', text=f'{self.pet.today_total_cache:,} ml today',
-                         fill=c['accent'], font=('Segoe UI', 15, 'bold'), width=text_width)
+def soft_controls(style):
+    photos = []
+    def shape(w,h,color,edge,knob=None):
+        im = Image.new("RGBA",(w*4,h*4))
+        d=ImageDraw.Draw(im)
+        d.rounded_rectangle((0,0,w*4-1,h*4-1),min(44,h*2-1),fill=color,outline=edge,width=4)
+        if knob is not None:
+            x = (w-h)*4 if knob else 0
+            d.ellipse((x+11,11,x+h*4-12,h*4-12),'white')
+        photo=ImageTk.PhotoImage(im.resize((w,h),Image.Resampling.LANCZOS))
+        photos.append(photo)
+        return photo
+    style.configure("Rail.Vertical.TScrollbar",background="#326051",troughcolor=COLORS["rail"],
+                    bordercolor=COLORS["rail"],arrowcolor="#7B9D8D",arrowsize=6,
+                    lightcolor=COLORS["rail"],darkcolor=COLORS["rail"])
+    for name, base, active, edge, fg in [
+            ("TButton","#E2EFE8","#D0E7DA","#D5E7DA","#184737"),
+            ("Accent.TButton","#145E4E","#0C493B","#145E4E","#FFFFFF"),
+            ("Pose.TButton","#FFFFFF","#E3F3E9","#DEE7DE","#163F33")]:
+        element="Grove"+name
+        if element not in style.element_names():
+            style.element_create(element,'image',shape(28,28,base,edge),
+                ('disabled',shape(28,28,'#E5EAE5','#D9DED9')),
+                ('pressed',shape(28,28,active,'#609D83')),
+                ('active',shape(28,28,active,edge)),
+                ('focus',shape(28,28,base,'#499F83')),border=12,sticky='nsew')
+        style.layout(name,[(element,{'sticky':'nsew','children':[
+            ('Button.padding',{'sticky':'nsew','children':[('Button.label',{'sticky':'nsew'})]})]})])
+        pose=name=="Pose.TButton"
+        style.configure(name,anchor="w" if pose else "center",font=("Segoe UI",-14,"bold"),
+                        width=0, padding=(12,6 if pose else 10), foreground=fg)
+        style.map(name,foreground=[('disabled','#78887D'),('!disabled',fg)])
+    if 'GroveToggle' not in style.element_names():
+        style.element_create('GroveToggle','image',shape(34,20,'#9BAFA4','#91A79B',False),
+            ('selected',shape(34,20,'#197360','#197360',True)),sticky='w')
+    style.layout('TCheckbutton',[('Checkbutton.padding',{'sticky':'nswe','children':[
+        ('GroveToggle',{'side':'left','sticky':'w'}),
+        ('Checkbutton.focus',{'side':'left','sticky':'w','children':[('Checkbutton.label',{'sticky':'w'})]})]})])
+    style.configure('TCheckbutton',font=('Segoe UI',-14),padding=(0,5))
+    style.configure("TEntry",fieldbackground="white",insertcolor=COLORS["text"])
+    style.map("TCombobox",fieldbackground=[("readonly","white")])
+    style.configure("Treeview",background="white",fieldbackground="white")
+    style.configure("CardSub.TLabel",font=("Segoe UI",-13))
+    style.configure("Sub.TLabel",font=("Segoe UI",-14))
+    style.configure("Hero.TLabel",font=("Segoe UI",-27,"bold"))
+    style.configure("CardTitle.TLabel",font=("Segoe UI",-18,"bold"))
+    return photos

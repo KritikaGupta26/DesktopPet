@@ -1,3 +1,13 @@
+# Water Panda v40 for Windows
+
+The home screen pairs today's water log with a bamboo landscape. Select a portion to log water, or open Activities and choose Sip together to play a scene without adding a record. Open Seasons to preview the current outfit. The new lemon-water scene has a dedicated mint scarf. Standing, blinking, tilting and waving use the current wardrobe. Walks, existing performances and seasonal scenes keep their earlier art.
+
+The Windows bundle uses full-size WebP textures for animations. Source artwork stays in assets. The installer uses the existing per-user installation location and retains settings and water history. Close the previous app before running setup.
+
+Run the regression suite with `python -m unittest discover -s tests -v`. The Windows workflow packages the app, exercises the executable in an isolated data directory and captures the UI before building the installer.
+
+## Earlier versions
+
 # Water Panda v39 for Windows
 
 v39 updates Panda Home with warm mint and cream colors, larger type, a live companion welcome card, quick water logging, a responsive seven-day chart, calmer tables and quieter scrollbars. The desktop panda gains subtle breathing animation with fixed feet and a bounded frame cache; existing artwork, seasonal outfits, routines, reminders and local history are retained.

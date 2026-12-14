@@ -272,6 +272,12 @@ class Wardrobe:
             # crossed foreground paws elsewhere.
             collar=ImageDraw.Draw(protect)
             collar.rectangle((l+3,max(0,hb-3),r-3,min(image.height-1,hb+3)), fill=0)
+        if key.startswith("grove_"):
+            # The dark band at the neck belongs underneath the scarf. Only
+            # the waving paw crosses it in these six standing drawings.
+            protect = Image.new("L",image.size)
+            if key in ("grove_4","grove_5"):
+                ImageDraw.Draw(protect).ellipse((22,76,62,124), fill=255)
         prop_mask=Image.new("L",image.size)
         prop_mask.putdata(props)
         protect=ImageChops.lighter(protect,prop_mask)

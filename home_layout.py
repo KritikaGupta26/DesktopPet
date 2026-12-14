@@ -13,6 +13,8 @@ class HomePage(ttk.Frame):
         self.vertical = ttk.Scrollbar(self, orient="vertical", command=self.canvas.yview)
         self.horizontal = ttk.Scrollbar(self, orient="horizontal", command=self.canvas.xview)
         self.canvas.configure(yscrollcommand=self.vertical.set, xscrollcommand=self.horizontal.set)
+        if style == "Rail.TFrame":
+            self.vertical.configure(style="Rail.Vertical.TScrollbar")
         self.vertical.grid(row=0, column=1, sticky="ns")
         self.canvas.grid(row=0, column=0, sticky="nsew")
         self.rowconfigure(0, weight=1)
@@ -26,7 +28,9 @@ class HomePage(ttk.Frame):
         width = max(1, self.canvas.winfo_width())
         def wrap(widget):
             for child in widget.winfo_children():
-                if isinstance(child, (ttk.Label, tk.Label)) and not child.cget("width"):
+                if getattr(child, "responsive", False):
+                    continue
+                if isinstance(child, (ttk.Label, tk.Label)) and not child.cget("width") and not child.cget("image"):
                     child.configure(wraplength=max(100, width - 32))
                 if isinstance(child, ttk.Treeview):
                     columns = child.cget("columns")
@@ -34,7 +38,7 @@ class HomePage(ttk.Frame):
                     weights = [2 if col in ("time", "title", "message") else 1 for col in columns]
                     for col, weight in zip(columns, weights):
                         child.column(col, width=max(40, int(available * weight / sum(weights))), minwidth=40, stretch=True)
-                elif isinstance(child, tk.Canvas):
+                elif isinstance(child, tk.Canvas) and not getattr(child, "responsive", False):
                     child.configure(width=max(100, width - 24))
                 wrap(child)
         if width > 80:

@@ -54,6 +54,6 @@ class VisualUpgradeTests(unittest.TestCase):
             rgb = [int(color[i:i+2],16)/255 for i in (1,3,5)]
             rgb = [v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in rgb]
             return sum(a*b for a,b in zip(rgb,(.2126,.7152,.0722)))
-        for fg,bg in [('muted','surface'),('text','rail'),('accent','surface_hover')]:
+        for fg,bg in [('muted','surface'),('nav_text','rail'),('nav_active','nav_bg'),('accent','surface_hover')]:
             a,b = sorted((light(COLORS[fg]), light(COLORS[bg])))
             self.assertGreaterEqual((b+.05)/(a+.05),4.5)

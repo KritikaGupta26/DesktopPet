@@ -28,7 +28,9 @@ from tkinter import filedialog, messagebox, ttk
 from PIL import Image, ImageTk
 from scene_playback import scene_pose, scene_duration
 from home_layout import HomePage, bind_page_wheel
-from studio_visuals import COLORS, configure_studio, CompanionCard, breathing_pose
+from studio_visuals import COLORS, configure_studio, breathing_pose
+from grove_motion import GroveMotion, asset_path, SIP
+from grove_ui import build_home, build_brand, nav_icon, activity_icon, preview_theme, render_chart
 from locomotion import escape_target, run_step
 from wardrobe import Wardrobe
 from pose_appearance import fit_sequence
@@ -41,6 +43,7 @@ from seasonal_themes import THEMES, PROP_KEYS, LUNAR_KEYS, resolve_theme, valid_
 
 
 ACTIVITY_LABELS = {
+    "lemon_break":"Sip together",
     "feed":"Feed bamboo", "walk":"Walk", "run":"Run", "jump":"Jump", "cursor_follow":"Follow cursor",
     "cursor_avoid":"Avoid cursor", "log":"Play on log", "bamboo_hang":"Hang on bamboo",
     "kung_fu":"Kung fu", "wind_down":"Wind down",
@@ -179,7 +182,7 @@ def windows_menu_active(thread_id: int | None = None) -> bool:
 
 
 APP_NAME = "WaterPuppy"
-APP_VERSION = 39
+APP_VERSION = 40
 REMINDER_MINUTES = 30
 WATER_DECLINE_SECONDS = 8
 WALK_FRAME_ORDER = tuple(range(8))
@@ -380,10 +383,12 @@ class StudioPageSwitcher:
         for button_index, button in enumerate(self.buttons):
             selected = button_index == index
             button.configure(
-                bg=GLASS["surface_hover"] if selected else GLASS["rail"],
-                fg=GLASS["text"] if selected else GLASS["muted"],
-                activebackground=GLASS["surface_hover"],
-                activeforeground=GLASS["text"],
+                bg=GLASS["nav_bg"] if selected else GLASS["rail"],
+                fg=GLASS["nav_active"] if selected else GLASS["nav_text"],
+                image=button.icons[int(selected)],
+                font=("Segoe UI",-14,"bold" if selected else "normal"),
+                activebackground=GLASS["nav_bg"],
+                activeforeground=GLASS["nav_active"],
             )
 
 
@@ -1017,6 +1022,7 @@ class WaterPet:
         assets = self.app_dir / "assets"
         self.image_pil = {}
         self.wardrobe = Wardrobe(assets)
+        self.grove = GroveMotion(assets)
         self.styled_photos = OrderedDict()
         loaded: dict[str, dict[str, ImageTk.PhotoImage]] = {}
         for pet in PET_LABELS:
@@ -1060,7 +1066,7 @@ class WaterPet:
                 sources=[]
                 names=[]
                 for i in range(metadata["frames"]):
-                    with Image.open(assets / f"pack_{variant}_{i}.png") as opened:
+                    with Image.open(asset_path(assets, f"pack_{variant}_{i}")) as opened:
                         sources.append(opened.convert("RGBA"))
                     names.append(f"pack_{variant}_{i}")
                 for name,(sprite,geometry) in zip(names,fit_sequence(sources,names)):
@@ -1080,7 +1086,7 @@ class WaterPet:
                             mask.paste(region,new_bounds[:2])
                         self.wardrobe.prop_masks[name]=mask
         for index in range(8):
-            with Image.open(assets / f"pack_mirror_{index}.png") as opened:
+            with Image.open(asset_path(assets, f"pack_mirror_{index}")) as opened:
                 sprite=opened.convert("RGBA")
             self.image_pil[f"pack_mirror_{index}"]=sprite
             loaded["panda"][f"pack_mirror_{index}"]=ImageTk.PhotoImage(sprite)
@@ -1091,7 +1097,7 @@ class WaterPet:
         for key, metadata in self.scene_manifest.items():
             self.scene_images[key] = []
             for index in range(metadata["frames"]):
-                with Image.open(assets / f"scene_{key}_{index}.png") as opened:
+                with Image.open(asset_path(assets, f"scene_{key}_{index}")) as opened:
                     sprite = opened.convert("RGBA").resize((360 if key == "peekaboo" else 180,180), Image.Resampling.LANCZOS)
                 sprite.putalpha(sprite.getchannel("A").point(lambda a:255 if a>=128 else 0))
                 self.scene_images[key].append(ImageTk.PhotoImage(sprite))
@@ -1162,30 +1168,10 @@ class WaterPet:
                    "fetch_look":"fetch","fetch_chase":"chase_ball","fetch_carry":"fetch","fetch_offer":"catch_ball",
                    "somersault":"forward_roll"}
         if state in aliases:
-            if state in ("normal","blink","sad"):elapsed=now.timestamp()
             if state in ("normal", "blink"):
-                base = self._pack_image(aliases[state], elapsed)
-                # Determine the same pose as the ordinary animation, then breathe it.
-                name = next((name for name, photo in self.images["panda"].items()
-                             if photo is base), None) if self._current_theme() == "classic" else None
-                if name is None:
-                    # Seasonal frames already use a bounded cache keyed by theme/name.
-                    name = next((key[1] for key, photo in self.styled_photos.items() if photo is base), None)
-                if name:
-                    phase = int(time.monotonic() % 4.8 / 4.8 * 24)
-                    key = (self._current_theme(), name, phase)
-                    cache = getattr(self, "breathing_photos", None)
-                    if cache is None:
-                        cache = self.breathing_photos = OrderedDict()
-                    if key not in cache:
-                        raw = self.image_pil[name]
-                        dressed = raw if key[0] == "classic" else self.wardrobe.dress(raw, key[0], name)
-                        cache[key] = ImageTk.PhotoImage(breathing_pose(dressed, phase/24))
-                        while len(cache) > 144:
-                            cache.popitem(last=False)
-                    cache.move_to_end(key)
-                    return cache[key]
-                return base
+                return self.grove.standing(self, breathing_pose)
+            if state == "sad":
+                elapsed = now.timestamp()
             return self._pack_image(aliases[state],elapsed)
         if state == "meditate":state="meditate_hd"
         return self._styled_image(state)
@@ -1225,6 +1211,10 @@ class WaterPet:
                 self.idle_mood = ""
                 self.idle_mood_until = None
             self.night_phase = ""
+        if key == "lemon_break":
+            self._close_chatter_card()
+            self._play_test_animation("lemon_break", SIP[-1][0])
+            return
         if key in ("mirror", "boo"):
             now=datetime.now()
             if automatic and (not self.pranks_enabled.get() or now < self.next_prank):
@@ -1839,6 +1829,8 @@ class WaterPet:
 
     def _mouse_enter(self, _event: tk.Event) -> None:
         self.hovering = True
+        if hasattr(self,"grove") and not getattr(self,"idle_mood","") and not self._context_menu_active():
+            self.grove.hover_time = time.monotonic()
         if not getattr(self,"cursor_session_kind","") and not (hasattr(self,"cursor_mode") and self.cursor_mode.get() == "Avoid") and not self._context_menu_active() and self.motion_mode == "idle" and self.state == "normal" and not self.prompt_visible and not self.active_alert_kind and not self.dragging and not self.idle_mood and not self.chatter_until:
             self._show_chatter(f"{self.pet_name.get()} ♡  Today {self.today_total_cache} ml", seconds=3.5)
 
@@ -2127,7 +2119,7 @@ class WaterPet:
         except ValueError:
             adopted_date = datetime.now().date()
         days_together = max(1, (datetime.now().date() - adopted_date).days + 1)
-        return f"Together {days_together} day{'s' if days_together != 1 else ''}  ·  {self.pat_count} panda pats"
+        return f"Together {days_together} day{'s' if days_together != 1 else ''}\n{self.pat_count} panda pats"
 
     def _refresh_memory_label(self) -> None:
         if self.memories_label is not None and self.memories_label.winfo_exists():
@@ -2160,9 +2152,10 @@ class WaterPet:
         self.state = "normal"
         self.idle_mood = "bow"
         self.idle_mood_started_at = datetime.now()
-        self.idle_mood_until = datetime.now() + timedelta(seconds=4)
+        self.water_bow_started = self.idle_mood_started_at
+        self.idle_mood_until = self.idle_mood_started_at + timedelta(seconds=1.1 + SIP[-1][0])
         self._resize_anchored(SMALL_WIDTH, SMALL_HEIGHT)
-        self._show_chatter("Thank you for taking care of yourself!", seconds=4)
+        self._show_chatter(f"{millilitres} ml logged. Cheers!", seconds=4)
         self.happy_until = datetime.now() + timedelta(seconds=6)
         self.motion_mode = "idle"
         self.current_action = None
@@ -2555,6 +2548,8 @@ class WaterPet:
             or self.state == "happy"
         ):
             return ACTIVE_TICK_MILLISECONDS
+        if self.state == "normal" and not self._studio_is_open():
+            return 80
         return IDLE_TICK_MILLISECONDS
 
     def _contextual_chatter(self) -> str:
@@ -3447,7 +3442,8 @@ class WaterPet:
 
     def _draw(self) -> None:
         self._draw_pet_scene()
-        self._draw_theme_prop()
+        if not self.canvas.find_withtag("lemon_sip"):
+            self._draw_theme_prop()
         if self.height > SMALL_HEIGHT and not self.prompt_visible and not self.active_alert_kind:
             self.canvas.move("all", 0, 140)
         if self.chatter_until and self.chatter_text and not self.prompt_visible and not self.active_alert_kind:
@@ -3666,13 +3662,11 @@ class WaterPet:
         bounce = 0
         if self.state == "happy":
             bounce = int(abs(math.sin(self.frame * 0.65)) * 10)
-        elif self.state == "normal":
-            bounce = int(abs(math.sin(self.frame * 0.12)) * 1)
+
 
         self._draw_ground_shadow()
         idle_image = self.state
-        if self.state == "normal" and self.frame % 95 < 5:
-            idle_image = "blink"
+
         self.canvas.create_image(
             SMALL_WIDTH // 2,
             PET_CENTER_Y - bounce,
@@ -3705,6 +3699,13 @@ class WaterPet:
 
     def _draw_idle_mood(self) -> None:
         elapsed = (datetime.now()-self.idle_mood_started_at).total_seconds()
+        if self.idle_mood == "lemon_break":
+            self.grove.drink(self,elapsed)
+            return
+        if (self.idle_mood == "bow" and elapsed >= 1.1
+                and getattr(self,"water_bow_started",None) == self.idle_mood_started_at):
+            self.grove.drink(self,elapsed-1.1)
+            return
         if self.idle_mood.startswith("story:"):
             pose, local_time = story_pose(self.idle_mood[6:], elapsed)
             if self.idle_mood == "story:shadow_game":
@@ -4141,6 +4142,12 @@ class WaterPet:
         key = self._current_theme()
         if key != "classic":
             fill, outline = THEMES[key][1:3]
+        if x2-x1 >= 150:
+            radius = 20
+            points = (x1+radius,y1,x2-radius,y1,x2,y1,x2,y1+radius,x2,y2-radius,
+                      x2,y2,x2-radius,y2,x1+radius,y2,x1,y2,x1,y2-radius,x1,y1+radius,x1,y1)
+            canvas.create_polygon(points,smooth=True,splinesteps=24,fill=fill,outline=outline,width=2,tags="cloud")
+            return
         # Broad rounded lobes, with all padding inside the declared bounds.
         contour = [(0.04,0.45),(0.02,0.28),(0.13,0.20),(0.16,0.07),(0.32,0.09),
                    (0.42,0.01),(0.59,0.06),(0.73,0.04),(0.84,0.18),(0.96,0.20),
@@ -4178,14 +4185,14 @@ class WaterPet:
         self.canvas.create_oval(167, 185, 175, 193, fill=PALETTE["cream"], outline="#E0D4ED", tags=("cloud", "cloud_tail"))
         self.canvas.create_text(272, 29, tags=("cloud", "cloud_content"), text="Water time?", fill=PALETTE["ink"], font=("Segoe UI", -15, "bold"))
         self.canvas.create_text(272, 49, tags=("cloud", "cloud_content"), text=f"Today: {self.today_total_cache} ml", fill=PALETTE["muted"], font=("Segoe UI", -13))
-        for x, amount, tag, color in ((204,100,"amount_100",PALETTE["teal"]),(251,200,"amount_200","#69B8E8"),(298,300,"amount_300",PALETTE["purple"])):
+        for x, amount, tag, color in ((204,100,"amount_100","#256552"),(251,200,"amount_200","#256552"),(298,300,"amount_300","#256552")):
             self._answer_button(x, 66, x+42, 91, f"{amount}", color, color, tag)
             self.canvas.tag_bind(tag, "<Button-1>", lambda event, ml=amount: self.record_water(ml, event))
         self._answer_button(204, 102, 258, 127, "Not yet", "#746F86", "#746F86", "not_yet")
         self._answer_button(264, 102, 340, 127, "10 min", PALETTE["purple"], PALETTE["purple_dark"], "water_snooze")
         self.canvas.tag_bind("not_yet", "<Button-1>", self.answer_not_yet)
         self.canvas.tag_bind("water_snooze", "<Button-1>", self.snooze_water)
-        self.canvas.create_text(272, 141, tags=("cloud", "cloud_content"), text="Amount in ml", fill=PALETTE["muted"], font=("Segoe UI", -13))
+        self.canvas.create_text(272, 141, tags=("cloud", "cloud_content"), text="Millilitres", fill=PALETTE["muted"], font=("Segoe UI", -13))
         elapsed = (datetime.now() - self.attention_started_at).total_seconds() if self.attention_started_at else 0
         if elapsed < 0.88:
             image = self._pack_image("jump",index=min(7,int(elapsed/0.11)))
@@ -4211,6 +4218,8 @@ class WaterPet:
         tag: str,
     ) -> None:
         tags = (tag, "answer_button", "cloud", "cloud_content")
+        secondary = tag in ("water_snooze","not_yet","alert_snooze")
+        fill = outline = "#DCEAE3" if secondary else "#19614F"
         self._rounded_rectangle(
             x1,
             y1,
@@ -4229,7 +4238,7 @@ class WaterPet:
             (x1 + x2) // 2,
             (y1 + y2) // 2,
             text=label,
-            fill="white",
+            fill="#184838" if secondary else "white",
             font=("Segoe UI", -pixels, "bold"),
             tags=tags,
         )
@@ -4305,7 +4314,7 @@ class WaterPet:
             hwnd = ctypes.windll.user32.GetParent(window.winfo_id())
             if not hwnd:
                 hwnd = window.winfo_id()
-            value = ctypes.c_int(1)
+            value = ctypes.c_int(0)
             ctypes.windll.dwmapi.DwmSetWindowAttribute(
                 hwnd, 20, ctypes.byref(value), ctypes.sizeof(value)
             )
@@ -4359,12 +4368,16 @@ class WaterPet:
             self.idle_mood="";self.idle_mood_until=None
         self.theme_feedback.set(f"Active: {THEMES[self._current_theme()][0]}. Changes saved.")
         self._refresh_theme_activities()
+        preview_theme(self)
         self._draw()
 
     def _build_themes_page(self, page) -> None:
         body = page
         self.themes_canvas = self.home_pages[6].canvas
         ttk.Label(body, text="Seasons & celebrations", style="Hero.TLabel").pack(anchor="w")
+        self.look_strip = ttk.Frame(body)
+        self.look_strip.pack(fill="x",pady=(12,6))
+        preview_theme(self)
         ttk.Label(body, text="Costumes and full seasonal scenes: ghost play, pumpkin carving, flowers, dancing and more.",
                   style="Sub.TLabel", wraplength=510).pack(anchor="w", pady=(4,14))
         ttk.Checkbutton(body,text="Desktop fireworks and Holi colour puffs",variable=self.theme_effects_enabled,command=self._theme_settings_changed).pack(anchor="w",pady=(0,8))
@@ -4483,9 +4496,9 @@ class WaterPet:
         screen_width = window.winfo_screenwidth()
         screen_height = window.winfo_screenheight()
         studio_width = min(1120, max(1, screen_width - 48))
-        studio_height = min(840, max(1, screen_height - 88))
+        studio_height = min(780, max(1, screen_height - 132))
         studio_x = max(20, (screen_width - studio_width) // 2)
-        studio_y = max(20, (screen_height - studio_height) // 2)
+        studio_y = max(12, (screen_height - studio_height) // 2 - 24)
         window.geometry(
             f"{studio_width}x{studio_height}{studio_x:+d}{studio_y:+d}"
         )
@@ -4525,13 +4538,13 @@ class WaterPet:
         style.configure("Treeview.Heading", background=GLASS["surface_hover"], foreground=GLASS["muted"], relief="flat", padding=7, font=("Segoe UI Variable Text", 9, "bold"))
         style.map("Treeview.Heading", background=[("active", GLASS["border"])])
 
-        configure_studio(style)
+        self.studio_images = configure_studio(style)
 
         shell = tk.Frame(window, bg=GLASS["window"])
         shell.pack(fill="both", expand=True, padx=1, pady=1)
         rail_font = tkfont.Font(window, family="Segoe UI Variable Text", size=10)
         rail_title_font = tkfont.Font(window, family="Segoe UI Variable Display", size=15, weight="bold")
-        rail_width = max(194, rail_font.measure("Seasons & festivals") + 76, rail_title_font.measure("Water Panda") + 36)
+        rail_width = 198
         rail = tk.Frame(shell, width=rail_width, bg=GLASS["rail"])
         rail.grid(row=0, column=0, sticky="ns")
         rail.pack_propagate(False)
@@ -4540,12 +4553,9 @@ class WaterPet:
         shell.columnconfigure(1, weight=1, minsize=1)
         shell.rowconfigure(0, weight=1)
 
-        tk.Label(rail, text="◒", bg=GLASS["rail"], fg=GLASS["accent"], font=("Segoe UI", 24)).pack(anchor="w", padx=18, pady=(24, 4))
-        tk.Label(rail, text="Water Panda", bg=GLASS["rail"], fg=GLASS["text"], font=("Segoe UI Variable Display", 15, "bold")).pack(anchor="w", padx=18)
-        tk.Label(rail, text=f"v{APP_VERSION} · Your quiet companion", bg=GLASS["rail"], fg=GLASS["muted"], font=("Segoe UI", 10), wraplength=rail_width-36, justify="left").pack(anchor="w", padx=18, pady=(2, 20))
-
+        build_brand(self,rail)
         page_host = tk.Frame(content, bg=GLASS["surface"])
-        page_host.pack(fill="both", expand=True, padx=26, pady=24)
+        page_host.pack(fill="both", expand=True, padx=(22,10), pady=(16,10))
         self.home_pages = [HomePage(page_host, GLASS["surface"], fit_width=index in (0, 1)) for index in range(7)]
         overview_frame, history_frame, reminder_frame, pet_frame, activities_frame, behavior_frame, themes_page = [page.body for page in self.home_pages]
         self.behavior_canvas = self.home_pages[5].canvas
@@ -4554,14 +4564,15 @@ class WaterPet:
         for page in pages:
             page.place(relx=0, rely=0, relwidth=1, relheight=1)
 
-        nav_page = HomePage(rail, GLASS["rail"], style="Rail.TFrame", padding=(0,0,0,4))
+        nav_page = HomePage(rail, GLASS["rail"], style="Rail.TFrame", padding=(0,0,0,4), fit_width=True)
         self.nav_page = nav_page
         nav_page.pack(fill="both", expand=True)
         nav_buttons: list[tk.Button] = []
-        for label in ("Home", "Water history", "Reminders", "Panda settings", "Panda activities", "Behaviour", "Seasons & festivals"):
+        for index, label in enumerate(("Home", "Water history", "Reminders", "Panda settings", "Activities", "Behaviour", "Seasons")):
+            icons = (nav_icon(index,GLASS["nav_text"]),nav_icon(index,GLASS["nav_active"]))
             button = tk.Button(
                 nav_page.body,
-                text=label,
+                text=label, image=icons[0], compound="left",
                 anchor="w",
                 bd=0,
                 relief="flat",
@@ -4569,13 +4580,14 @@ class WaterPet:
                 fg=GLASS["muted"],
                 activebackground=GLASS["surface_hover"],
                 activeforeground=GLASS["text"],
-                font=("Segoe UI Variable Text", 10),
-                padx=16,
-                pady=13,
+                font=("Segoe UI", -14),
+                padx=11,
+                pady=11,
                 cursor="hand2",
                 highlightthickness=0,
             )
             button.pack(fill="x", padx=10, pady=2)
+            button.icons = icons
             nav_buttons.append(button)
         switcher = StudioPageSwitcher(pages, nav_buttons)
         self.studio_notebook = switcher
@@ -4586,35 +4598,14 @@ class WaterPet:
             rail,
             text=self._memory_text(),
             bg=GLASS["rail"],
-            fg=GLASS["muted"],
-            font=("Segoe UI Variable Text", 8),
+            fg=GLASS["nav_text"],
+            font=("Segoe UI", -12),
             justify="left",
-            wraplength=132,
+            wraplength=158,
         )
         self.memories_label.pack(side="bottom", anchor="w", padx=18, pady=(0, 20))
 
-        self.companion_card = CompanionCard(overview_frame, self)
-        self.companion_card.pack(fill="x", pady=(0, 14))
-        quick = ttk.Frame(overview_frame)
-        quick.pack(fill="x", pady=(0, 14))
-        ttk.Label(quick, text="Log a sip", style="Sub.TLabel").pack(side="left", padx=(0, 16))
-        for amount in (100, 200, 300):
-            ttk.Button(quick, text=f"+ {amount} ml", style="Accent.TButton" if amount == 200 else "TButton",
-                       command=lambda ml=amount: self._log_home_water(ml)).pack(side="left", padx=(0, 8))
-        self.today_label = ttk.Label(overview_frame, text="Today · 0 ml", style="CardTitle.TLabel")
-        self.today_label.pack(anchor="w")
-        self.summary_label = ttk.Label(overview_frame, text="Your last seven days", style="CardSub.TLabel")
-        self.summary_label.pack(anchor="w", pady=(4, 8))
-        self.chart_canvas = tk.Canvas(overview_frame, height=150, bg=GLASS["surface"], highlightthickness=0)
-        self.chart_canvas.pack(fill="x", pady=(0, 12))
-        self.chart_canvas.bind("<Configure>", lambda e: self._draw_week_chart(getattr(self, "_week_totals", {})))
-        ttk.Label(overview_frame, text="Recent sips", style="CardTitle.TLabel").pack(anchor="w", pady=(0, 10))
-        self.entry_tree = ttk.Treeview(overview_frame, columns=("time", "amount"), show="headings", height=3)
-        self.entry_tree.heading("time", text="RECORDED AT")
-        self.entry_tree.heading("amount", text="AMOUNT")
-        self.entry_tree.column("time", width=330, anchor="w")
-        self.entry_tree.column("amount", width=110, anchor="center")
-        self.entry_tree.pack(fill="x")
+        build_home(self, overview_frame)
 
         ttk.Label(history_frame, text="Water history", style="Hero.TLabel").pack(anchor="w")
         ttk.Label(history_frame, text="Every check-in stays on this device.", style="Sub.TLabel").pack(anchor="w", pady=(2, 18))
@@ -4626,6 +4617,12 @@ class WaterPet:
         self.daily_tree.column("total", width=120, anchor="center")
         self.daily_tree.column("count", width=140, anchor="center")
         self.daily_tree.pack(fill="both", expand=True, pady=(0, 14))
+        ttk.Label(history_frame,text="Individual sips",style="CardTitle.TLabel").pack(anchor="w")
+        self.sip_log=ttk.Treeview(history_frame,columns=("time","amount"),show="headings",height=6)
+        self.sip_log.heading("time",text="Recorded at")
+        self.sip_log.heading("amount",text="Amount")
+        self.sip_log.column("amount",anchor="center")
+        self.sip_log.pack(fill="x",pady=(6,14))
         history_controls = ttk.Frame(history_frame, style="Glass.TFrame")
         history_controls.pack(fill="x")
         self.undo_button = ttk.Button(history_controls, text="Undo latest", command=self.undo_latest_entry)
@@ -4724,20 +4721,21 @@ class WaterPet:
         ttk.Label(activities_frame, text="Panda activities", style="Hero.TLabel").pack(anchor="w")
         ttk.Label(
             activities_frame,
-            text="Choose an activity and Panda Home will hide while your panda performs it.",
+            text="Pick a scene to play on your desktop. Sip together only plays the animation.",
             style="Sub.TLabel",
         ).pack(anchor="w", pady=(2, 18))
         self.theme_activity_section = ttk.Frame(activities_frame, style="Glass.TFrame")
         self.theme_activity_section.pack(fill="x")
         ttk.Label(activities_frame, text="Everyday activities", style="CardTitle.TLabel").pack(anchor="w", pady=(4, 12))
         self.activity_buttons = []
+        self.activity_art = []
         activity_grid = ttk.Frame(activities_frame, style="Glass.TFrame")
         activity_grid.pack(fill="both", expand=True)
         activities = tuple((label,lambda chosen=key:self._play_activity(chosen)) for key,label in ACTIVITY_LABELS.items())
         for index, (label, callback) in enumerate(activities):
             button = ttk.Button(
-                activity_grid,
-                text=label,
+                activity_grid, style="Pose.TButton",
+                text=label, compound="left", image=activity_icon(self, list(ACTIVITY_LABELS)[index]),
                 command=lambda chosen=callback: self._launch_home_activity(chosen),
             )
             button.grid(
@@ -5087,22 +5085,40 @@ class WaterPet:
 
         for item in self.entry_tree.get_children():
             self.entry_tree.delete(item)
-        for timestamp, millilitres in entry_rows:
+        overview=hasattr(self,"companion_card")
+        if overview:
+            self.sip_log.delete(*self.sip_log.get_children())
+            for stamp,amount in entry_rows:
+                try:
+                    stamp=datetime.fromisoformat(stamp).strftime("%d %b %Y, %I:%M %p")
+                except ValueError:
+                    pass
+                self.sip_log.insert("","end",values=(stamp,f"{amount} ml"))
+            if entry_rows:
+                self.empty_label.place_forget()
+            else:
+                self.empty_label.place(relx=.5,rely=.4,anchor="center")
+        for row_number,(timestamp, millilitres) in enumerate(entry_rows[:3] if overview else entry_rows):
             try:
-                formatted_time = datetime.fromisoformat(timestamp).strftime(
-                    "%d %b %Y, %I:%M %p"
-                )
+                stamp=datetime.fromisoformat(timestamp)
+                if overview:
+                    prefix="Today" if stamp.date()==datetime.now().date() else stamp.strftime("%d %b")
+                    formatted_time=prefix+"   "+stamp.strftime("%I:%M %p").lstrip("0")
+                else:
+                    formatted_time=stamp.strftime("%d %b %Y, %I:%M %p")
             except ValueError:
                 formatted_time = timestamp
             self.entry_tree.insert(
                 "",
                 "end",
-                values=(formatted_time, f"{millilitres} ml"),
+                values=(formatted_time, f"{millilitres} ml"), tags=("stripe",) if row_number%2 else (),
             )
 
         if self.today_label is not None:
             self.today_label.configure(text="Your week" if hasattr(self, "companion_card") else f"Today · {today_total} ml")
         self.today_total_cache = int(today_total)
+        if hasattr(self,"companion_card"):
+            self.companion_card.refresh(entry_rows)
         week_total = sum(int(row[1]) for row in week_rows)
         active_days = len(week_rows)
         if self.summary_label is not None:
@@ -5110,8 +5126,7 @@ class WaterPet:
                 average = round(week_total / active_days)
                 self.summary_label.configure(
                     text=(
-                        f"Last 7 days · {week_total} ml total · "
-                        f"{average} ml per active day"
+                        f"{week_total:,} ml in 7 days    /    {average:,} ml per active day"
                     )
                 )
             else:
@@ -5125,38 +5140,19 @@ class WaterPet:
         # A custom alert must stay active until the user handles it.
         if self.active_alert_kind:
             self.history_feedback_var.set("Handle your active reminder before logging water.")
+            if hasattr(self,"companion_card"):
+                self.companion_card.notice("Finish the open reminder first.")
             return
         self.prompt_visible = True
         self.record_water(millilitres)
+        if hasattr(self,"companion_card"):
+            self.companion_card.cheers(millilitres)
 
     def _draw_week_chart(self, totals: dict[str, int]) -> None:
         self._week_totals = totals
         if self.chart_canvas is None or not self.chart_canvas.winfo_exists():
             return
-        canvas = self.chart_canvas
-        canvas.delete("all")
-        width = max(160, canvas.winfo_width())
-        days = [datetime.now().date() - timedelta(days=offset) for offset in range(6, -1, -1)]
-        values = [max(0, int(totals.get(day.isoformat(), 0))) for day in days]
-        maximum = max(1, *values)
-        left, baseline = 16, 112
-        slot = (width - 2 * left) / 7
-        bar_width = min(46, slot * .58)
-        for fraction in (0, .5, 1):
-            y = baseline - 78 * fraction
-            canvas.create_line(left, y, width-left, y, fill=GLASS["border"], dash=(2, 5))
-        for index, (day, value) in enumerate(zip(days, values)):
-            x = left + slot * (index + .5)
-            if value:
-                height = max(8, 78 * value / maximum)
-                y = baseline - height
-                fill = GLASS["accent"] if index == 6 else GLASS["aqua"]
-                canvas.create_rectangle(x-bar_width/2, y+4, x+bar_width/2, baseline, fill=fill, outline="")
-                canvas.create_oval(x-bar_width/2, y, x+bar_width/2, y+8, fill=fill, outline="")
-                canvas.create_text(x, y-10, text=f"{value:,}", fill=GLASS["text"], font=("Segoe UI", 9, "bold"))
-            else:
-                canvas.create_oval(x-2, baseline-4, x+2, baseline, fill=GLASS["border"], outline="")
-            canvas.create_text(x, 135, text=day.strftime("%a"), fill=GLASS["accent"] if index == 6 else GLASS["muted"], font=("Segoe UI", 9, "bold"))
+        render_chart(self.chart_canvas,totals)
 
     def _cancel_undo_confirmation(self) -> None:
         self.undo_confirmation_id = None

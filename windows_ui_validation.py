@@ -254,6 +254,20 @@ def run_validation(pet_type, output_path: Path) -> None:
                 row = db.execute("SELECT COUNT(*), SUM(millilitres) FROM water_entries").fetchone()
             check("Water response logs once", row == (1, 200))
             check("Water response bows", app.idle_mood == "bow")
+            app.idle_mood_started_at = datetime.now()-timedelta(seconds=2.25)
+            app.water_bow_started = app.idle_mood_started_at
+            app._draw()
+            check("Successful water entry triggers sip after bow", bool(app.canvas.find_withtag("lemon_sip")))
+            snapshot("after_water")
+            clear_action()
+            app._play_activity("lemon_break")
+            for n,t in enumerate((.2,.64,1.2,2.46)):
+                app.idle_mood_started_at=datetime.now()-timedelta(seconds=t)
+                app._draw()
+                check(f"Desktop lemon scene frame {n}",bool(app.canvas.find_withtag("lemon_sip")))
+                snapshot(f"lemon_{n}")
+            with closing(sqlite3.connect(app.database_path)) as db:
+                check("Playing Sip together does not log water", db.execute("SELECT COUNT(*),SUM(millilitres) FROM water_entries").fetchone()==(1,200))
 
             clear_action()
             app.show_prompt()
@@ -356,6 +370,11 @@ def run_validation(pet_type, output_path: Path) -> None:
                 page.canvas.yview_moveto(0)
                 controls=page.body.winfo_children()
                 target=controls[-1] if controls else page.canvas
+                if name=="home":
+                    snapshot("compact_home_top",app.history_window)
+                    check("Narrow quick actions fit",all(b.winfo_ismapped() and
+                        b.winfo_rootx()+b.winfo_width()<=page.canvas.winfo_rootx()+page.canvas.winfo_width()
+                        for b in app.sip_buttons))
                 before=page.canvas.yview()[0]
                 for _ in range(20):target.event_generate("<MouseWheel>",delta=-120)
                 app.root.update_idletasks()
